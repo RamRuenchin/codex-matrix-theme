@@ -2,6 +2,9 @@
 
 A pixel-green terminal for Codex CLI on **Linux, Windows and macOS**. All three launchers run the same Electron app. Letters flow from real Codex activity, starting at the bottom right. When Codex finishes, the code clears in random cells and the answer appears horizontally.
 
+> [!WARNING]
+> **Untested on macOS.** The installer and app have not been tested on a Mac. Installation, keyboard shortcuts, audio and fullscreen behavior may differ on Intel and Apple silicon.
+
 [Download ZIP](https://github.com/RamRuenchin/codex-matrix-/archive/refs/heads/main.zip) · [Linux](#linux) · [Windows](#windows) · [macOS](#macos) · [Shortcuts](#shortcuts)
 
 ## Use another coding assistant or operating system
@@ -55,7 +58,7 @@ To work in another project, open PowerShell there and run `& "C:\\path to extrac
 
 ### macOS
 
-Use Terminal on Apple silicon or Intel with a matching Node.js architecture.
+**Untested on macOS.** These steps are provided for preview testing. Use Terminal on Apple silicon or Intel with a matching Node.js architecture.
 
 ```sh
 bash desktop/install-macos.sh
