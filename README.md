@@ -4,6 +4,19 @@ A pixel-green terminal for Codex CLI on **Linux, Windows and macOS**. All three 
 
 [Download ZIP](https://github.com/RamRuenchin/codex-matrix-/archive/refs/heads/main.zip) · [Linux](#linux) · [Windows](#windows) · [macOS](#macos) · [Shortcuts](#shortcuts)
 
+## Use another coding assistant or operating system
+
+**[Copy the detailed vibe coding prompt](VIBE-CODING-PROMPT.md#copy-this-prompt)** to build a version for your own setup. Give it to a coding agent and name the assistant you want to wrap. It covers desktop apps, terminal-only systems, WSL, SSH, IDEs and local models. Available effects depend on the events your assistant exposes.
+
+If your agent can read this repository, paste this short version to get started.
+
+```text
+Read https://github.com/RamRuenchin/codex-matrix-/blob/main/VIBE-CODING-PROMPT.md
+and follow its build prompt for my coding assistant on this computer.
+Detect my system, ask which assistant to wrap if unclear, then build and
+test a separate launcher. Keep my existing setup intact.
+```
+
 ## Before installing
 
 1. Install [Node.js](https://nodejs.org/) 22.12 or newer with npm and [Codex CLI](https://developers.openai.com/codex/cli/). Sign in to Codex. Check that `node -v`, `npm -v` and `codex --version` work in a fresh terminal.
