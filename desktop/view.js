@@ -29,11 +29,16 @@ function trim(){
   }
   // Codex can draw each footer row separately, including a trailing shortcut hint.
   if(hidden){
+    // A divider can be box-drawing characters or styled spaces in xterm.
+    const divider=line=>/^\s*(?:─{3,})?\s*$/.test(line)
+    if(prompt>0&&divider(rows[prompt-1]))block(prompt-1)
+    if(prompt>=0&&divider(rows[prompt+1]))block(prompt+1)
     for(let i=Math.max(prompt+1,rows.length-6,1);i<rows.length;i++){
       if(!statusLine.test(rows[i]))continue
       const above=rows[i-1].trim()
       if(/^─{3,}$/.test(above)||(!above&&prompt>=0)||i===prompt+1){
-        block(i,rows.length-i)
+        const start=i>prompt+1&&divider(above)?i-1:i
+        block(start,rows.length-start)
         break
       }
     }
