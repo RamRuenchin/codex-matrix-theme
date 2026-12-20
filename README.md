@@ -1,96 +1,87 @@
 # Codex Matrix
 
-A standalone launcher for Codex CLI with green VGA text, a black background, and scrolling streams driven by real agent activity. Run `codex-matrix` from a project directory. Your regular `codex` command and config stay unchanged.
+A pixel-green terminal for Codex CLI on **Linux, Windows and macOS**. All three launchers run the same Electron app. Letters flow from real Codex activity, starting at the bottom right. When Codex finishes, the code clears in random cells and the answer appears horizontally.
 
-[Download ZIP](https://github.com/RamRuenchin/codex-matrix-/archive/refs/heads/main.zip) · [Windows](#windows) · [macOS](#macos) · [Linux](#linux) · [Controls](#controls)
+[Download ZIP](https://github.com/RamRuenchin/codex-matrix-/archive/refs/heads/main.zip) · [Linux](#linux) · [Windows](#windows) · [macOS](#macos) · [Shortcuts](#shortcuts)
 
-## Windows and macOS preview
+## Before installing
 
-These source installers use Electron and xterm.js to display Codex CLI. The shared application has been smoke-tested on Linux. Native Windows and macOS runs are still unverified. Use an x64 or ARM64 version of [Node.js](https://nodejs.org/) 22.12 or newer with npm and a recent [Codex CLI](https://developers.openai.com/codex/cli/) with app-server support. Check that `node -v`, `npm -v` and `codex --version` work in a fresh terminal. Sign in with Codex before launching.
+1. Install [Node.js](https://nodejs.org/) 22.12 or newer with npm and [Codex CLI](https://developers.openai.com/codex/cli/). Sign in to Codex. Check that `node -v`, `npm -v` and `codex --version` work in a fresh terminal.
+2. Extract the entire ZIP to a permanent folder. Open a terminal in that folder. Keep `MatrixVGA.ttf` one level above `desktop`.
+3. Follow the steps below as a normal user. The installers download dependencies from npm and GitHub. Reinstalling replaces `desktop/node_modules`. Close Matrix before reinstalling.
 
-Extract the entire ZIP to a permanent folder. Keep the bundled font one level above `desktop`. Run the installer once from the extracted root. It downloads pinned dependencies from npm and the Electron runtime from GitHub into the project. No administrator privileges are needed. Reinstalling replaces `desktop/node_modules`.
+Tested on Linux with Codex CLI 0.179.0. Windows and macOS are preview targets. Native testing on those systems is still pending. The app depends on the experimental Codex app-server interface.
 
-### Windows
+### Linux
 
-Use Windows 11 and PowerShell. Install Codex as a native executable on PATH or with `npm install -g @openai/codex` using the standard Windows npm layout.
-
-```powershell
-.\desktop\install-windows.cmd
-.\desktop\codex-matrix.cmd
-```
-
-To start in another project, open PowerShell there and run `& "C:\path to extracted folder\desktop\codex-matrix.cmd"` with your own path.
-
-### macOS
-
-Use a recent macOS release on Apple silicon or Intel. Run in Terminal.
+Use a graphical Linux desktop with Python 3, Make and a C++ compiler for the terminal module. On Ubuntu or Debian, install the build tools if needed.
 
 ```sh
-bash desktop/install-macos.sh
-bash desktop/codex-matrix.sh
+sudo apt install build-essential python3
 ```
 
-To start in another project, open Terminal there and run `bash "/path to extracted folder/desktop/codex-matrix.sh"` with your own path. Use Fn+F11 if your keyboard assigns F11 to a system function.
-
-### Desktop behavior
-
-The preview starts Codex in the current project. It connects to a local app server through a loopback WebSocket with a random token for each launch. The renderer receives terminal output and selected activity events. Use Ctrl+Shift+R for the underlying terminal. Typing or an approval request uncovers the terminal, including the CLI menus. Enter or Escape returns to the stream. The preview uses the CLI's own syntax highlighting and reveals the visible terminal at the end of a turn. It does not forward extra CLI flags. To remove it, close the app and delete the extracted directory. Your Codex installation and settings stay in place.
-
-## Linux
-
-Use a graphical Linux desktop with a recent VTE, GTK 3, and system Python 3.11 or newer. Developed on Ubuntu 26.04 with Python 3.14, VTE 0.84, and Codex CLI 0.179.0. Other versions may differ. This launcher uses Linux terminal APIs and the experimental Codex app-server interface.
-
-1. Install [Codex CLI](https://developers.openai.com/codex/cli/) and check that `codex` works in your terminal.
-2. On Ubuntu 26.04, install the desktop dependencies.
-
-```sh
-sudo apt update
-sudo apt install python3-gi python3-pip gir1.2-gtk-3.0 gir1.2-vte-2.91 libfontconfig1 gir1.2-gstreamer-1.0 gstreamer1.0-plugins-good
-```
-
-3. Download the repository ZIP and extract it. Open a terminal in the extracted directory, review the files, and run the installer as your normal user.
+Install and run from the extracted folder.
 
 ```sh
 bash install.sh
+bash codex-matrix
 ```
 
-4. Open a terminal in your project and launch it.
+On systems that restrict user namespaces, the installer can use the existing root-owned Google Chrome sandbox helper at `/opt/google/chrome/chrome-sandbox`. It leaves system permissions unchanged. If Electron reports a sandbox error, check your distribution's Electron sandbox support.
+
+### Windows
+
+Use PowerShell on Windows 11 with x64 or ARM64 Node.js. Use a native `codex.exe` on PATH or the standard global npm installation of `@openai/codex`.
+
+```powershell
+.\\desktop\\install-windows.cmd
+.\\desktop\\codex-matrix.cmd
+```
+
+To work in another project, open PowerShell there and run `& "C:\\path to extracted folder\\desktop\\codex-matrix.cmd"` with your own path.
+
+### macOS
+
+Use Terminal on Apple silicon or Intel with a matching Node.js architecture.
 
 ```sh
-~/.local/bin/codex-matrix
+bash desktop/install-macos.sh
+bash codex-matrix
 ```
 
-If `~/.local/bin` is on your PATH, simply type `codex-matrix`. The installer downloads the Python websockets package into a private directory. It stops if any destination already exists. The sound controls require GStreamer with a PulseAudio-compatible output.
+### Launch from a project on Linux or macOS
 
-## Controls
+The installer adds `~/.local/bin/codex-matrix` if that name is free. From your project directory, run `codex-matrix` if that directory is on PATH, or `~/.local/bin/codex-matrix` otherwise.
+
+**Upgrading from the old Linux launcher?** Existing commands are preserved. Run `bash "/absolute/path/to/extracted/folder/codex-matrix"` to try the new copy. To switch permanently, back up your previous command and move it out of the way before rerunning the installer. The shared app needs neither GTK nor the old Python launcher. The standalone `Matrix.tmTheme` is optional and the installer leaves your regular Codex theme alone.
+
+## Shortcuts
 
 | Key | Action |
 | --- | --- |
-| F11 | Toggle fullscreen |
-| Ctrl+Shift+H | Hide or restore the status area. Typing still shows your draft. |
-| Ctrl+Shift+M | Switch between vertical and horizontal scrolling |
-| Ctrl+Shift+B | Toggle uniform green and random shades. The five newest letters stay bright. |
-| Ctrl+Shift+A | Choose automatic selection or up to three subagents |
-| Ctrl+Shift+S | Toggle sound |
-| Ctrl+Shift+R | Switch between the effects and the underlying terminal |
-| Ctrl+Shift+C / V | Copy / paste |
+| F11 | Toggle fullscreen. Try Fn+F11 on macOS. |
+| Ctrl+Shift+H | Hide or restore status information. An empty prompt gives the stream the whole window. Typing brings the prompt back. |
+| Ctrl+Shift+M | Switch between vertical and horizontal flow. |
+| Ctrl+Shift+B | Toggle uniform green and random shades. The newest five letters stay bright. |
+| Ctrl+Shift+A | Choose automatic selection or up to three direct subagents. |
+| Ctrl+Shift+S | Toggle typing and activity sounds. |
+| Ctrl+Shift+R | Switch between the visual effects and the underlying terminal. |
+| Ctrl+Shift+C / V | Copy selection or paste. |
 
-Typing or scrolling skips the answer reveal. For a less cluttered recording, use F11 and Ctrl+Shift+H. Hidden status information is cosmetic. Review permissions and avoid recording sensitive material.
+Type `$` for skills and `/` for commands. The active row is underlined in bright mint. A small green cursor pulses during pauses. The terminal and stream use 32 px text, rising to 48 px in windows at least 1450 × 600.
 
-## How the Linux launcher works
+The reveal starts as soon as the main turn completes. It takes about 0.4 seconds for 25 characters and up to 2 seconds for long answers. Type or scroll to skip it. The complete answer remains in terminal history.
 
-The launcher starts a local Codex app server and relays the terminal connection over a private Unix socket. Session traffic passes through the launcher. It uses message deltas and tool lifecycle events to draw the streams. The main agent gets at least one third of the width. Available child agents use the remaining regions. The animation depends on what your CLI emits. Explicit `--remote` and `--no-daemon` launches bypass the local relay.
+## Subagents
 
-A completed answer replaces the code in randomly selected cells. Large responses may take time to finish scrolling. The ordinary Codex transcript remains available. Selecting the Matrix syntax theme alone in the regular CLI only changes highlighting.
+Ask Codex to spawn subagents to see independent streams. The main agent keeps at least one third of the width. Activity depends on the events your version of Codex emits.
 
-## Remove on Linux
+Matrix requests native Codex subagents by default. On supported threads it disables the CLI Subagents plugin for ordinary turns. To opt in for one request, start it with **Use CLI Subagents** or select the CLI Subagents skill. This requires the plugin to be installed. The next ordinary request returns to native delegation. The launcher uses text matching for this choice, so use explicit wording. External plugin jobs may only show tool activity in the main stream.
 
-Close the launcher. Remove the installed launcher, data directory and theme listed below. Check the paths first, especially if you have customized them.
+## Local operation and removal
 
-- `~/.local/bin/codex-matrix`
-- `~/.local/share/codex-matrix/`
-- `$CODEX_HOME/themes/Matrix.tmTheme` (defaults to `~/.codex/themes/Matrix.tmTheme`)
+Matrix runs the Codex terminal in your current working directory and relays its app-server connection through a local loopback WebSocket with a random per-launch token. It adds delegation guidance to Matrix threads. Your prompts, tool activity and answers pass through this local process. Codex uses your existing account and permissions. Hidden status text does not change permissions. Review approvals and avoid recording sensitive material.
 
-## Credits
+To uninstall, close Matrix, remove the extracted directory and remove the launcher in `~/.local/bin` only if it points to that directory. Your regular Codex installation and configuration remain in place.
 
-Independent project. No affiliation with OpenAI or the filmmakers. The bundled VGA font is adapted from the Linux console VGA font. Its copyright and permission notice are in [FONT-LICENSE.txt](FONT-LICENSE.txt).
+Independent project. No affiliation with OpenAI or the filmmakers. See [copying terms](COPYING.md) and the [VGA font license](FONT-LICENSE.txt).

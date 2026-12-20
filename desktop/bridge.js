@@ -29,10 +29,13 @@ async function bridge(command,emit,fail) {
   const server=new WebSocketServer({host:'127.0.0.1',port:0,perMessageDeflate:false,
     verifyClient:({req})=>!req.headers.origin && req.headers.authorization==='Bearer '+token})
   await new Promise((ok,bad)=>{server.once('listening',ok);server.once('error',bad)})
+  const routes=require('./delegation').routing()
   const pending=new Set()
   let child,client
   function observe(line,out) {
     const msg=JSON.parse(line), m=msg.method, p=msg.params||{}
+    if(out)routes.outgoing(msg)
+    else routes.incoming(msg)
     if(!out && m && msg.id!=null) {
       pending.add(msg.id)
       emit('request',true)
@@ -46,6 +49,7 @@ async function bridge(command,emit,fail) {
         text:i.text,delta:p.delta,tool:i.tool,code:i.exitCode,child:i.agentThreadId,
         name:i.agentPath,event:i.kind,status:p.turn?.status})
     }
+    return out&&['thread/start','thread/resume','thread/fork','turn/start'].includes(m)?JSON.stringify(msg):line
   }
   server.on('connection',ws=>{
     if(client) return ws.close()
@@ -60,8 +64,8 @@ async function bridge(command,emit,fail) {
       if(ws.readyState===1) ws.send(line)
     })
     ws.on('message',data=>{
-      const line=data.toString()
-      try { observe(line,true) } catch { return ws.close() }
+      let line=data.toString()
+      try { line=observe(line,true) } catch { return ws.close() }
       proc.stdin.write(line+'\n')
     })
     ws.on('error',()=>ws.terminate())

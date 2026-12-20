@@ -6,12 +6,12 @@
 <style>
 @font-face{font-family:VGA;src:url('../MatrixVGA.ttf')}
 body{background:black;color:#65ff9d;margin:0;font:24px VGA,monospace;overflow:hidden}
-#host{position:absolute;inset:4px 8px}
-canvas#flow{position:absolute;top:0;left:0;pointer-events:none}
+#host{isolation:isolate;position:absolute;inset:4px 8px}
+canvas{position:absolute;top:0;left:0;pointer-events:none}
 dialog{background:black;color:inherit;border:1px solid;max-height:75vh}
 label{display:block}input{accent-color:#65ff9d}button{background:black;color:inherit;font:inherit;border:1px solid;margin-top:1em}
 </style>
-<div id="host"></div><canvas id="flow" hidden></canvas>
+<div id="host"></div><canvas id="mask"></canvas><canvas id="flow" hidden></canvas>
 <dialog><form method="dialog"><div id="agents"></div><button>Apply</button></form></dialog>
 <script src="node_modules/@xterm/xterm/lib/xterm.js"></script>
 <script src="node_modules/@xterm/addon-fit/lib/addon-fit.js"></script>

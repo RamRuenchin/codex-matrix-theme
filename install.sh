@@ -1,36 +1,22 @@
 #!/usr/bin/env bash
-set -euo pipefail
-cd -- "$(dirname -- "$0")"
-command -v codex >/dev/null || { echo 'Install Codex CLI and put codex on PATH first.' >&2; exit 1; }
-py=/usr/bin/python3
-"$py" - <<'PY'
-import sys
-if sys.version_info < (3,11):
-    sys.exit("Requires Python 3.11 or newer.")
-import gi, pty, termios
-gi.require_version('Gtk','3.0')
-gi.require_version('Vte','2.91')
-from gi.repository import Gtk, Vte
-if not hasattr(Vte.Terminal, "get_text_format") or not hasattr(pty, "_copy"):
-    sys.exit("Unsupported VTE or Python version. See README.md.")
-PY
+set -eu
+root="$(cd "$(dirname "$0")" && pwd)"
+cd "$root/desktop"
+command -v codex >/dev/null || { echo "Install Codex CLI first." >&2; exit 1; }
+node -e 'const [major,minor]=process.versions.node.split(".").map(Number); if(major<22||major===22&&minor<12) throw Error("Use Node.js 22.12 or newer")'
+case "$(uname -s)" in
+  Linux) npm ci --no-audit --no-fund ;;
+  Darwin) npm ci --ignore-scripts --no-audit --no-fund ;;
+  *) echo "On Windows, run desktop/install-windows.cmd." >&2; exit 1 ;;
+esac
+NODE_USE_ENV_PROXY=1 node setup.js
+node test.js
 bin="$HOME/.local/bin"
-data="$HOME/.local/share/codex-matrix"
-themes="${CODEX_HOME:-$HOME/.codex}/themes"
-for target in "$bin/codex-matrix" "$data" "$themes/Matrix.tmTheme"; do
-    if [[ -e "$target" || -L "$target" ]]; then
-        echo "Already exists: $target. Back up and move it before installing." >&2
-        exit 1
-    fi
-done
-mkdir -p "$bin" "$HOME/.local/share" "$themes"
-stage=$(mktemp -d "$HOME/.local/share/.codex-matrix.XXXXXXXX")
-trap 'rm -r -- "$stage"' EXIT
-"$py" -m pip install --disable-pip-version-check --no-deps --only-binary=:all: --target "$stage/lib" 'websockets==17.4'
-PYTHONPATH="$stage/lib" "$py" -c 'from websockets.sync.server import unix_serve'
-install -m644 MatrixVGA.ttf FONT-LICENSE.txt "$stage/"
-mv -T -- "$stage" "$data"
-trap - EXIT
-install -m644 Matrix.tmTheme "$themes/Matrix.tmTheme"
-install -m755 codex-matrix "$bin/codex-matrix"
-echo "Installed. Run $bin/codex-matrix from your project directory."
+mkdir -p "$bin"
+if [[ -e "$bin/codex-matrix" || -L "$bin/codex-matrix" ]]; then
+  echo "Existing codex-matrix left untouched. Launch this copy with bash \"$root/codex-matrix\"."
+else
+  (set -C; printf '#!/usr/bin/env bash\nexec bash %q\n' "$root/codex-matrix" > "$bin/codex-matrix")
+  chmod 755 "$bin/codex-matrix"
+  echo "Run $bin/codex-matrix from your project directory."
+fi
