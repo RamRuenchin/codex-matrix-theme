@@ -1,0 +1,1202 @@
+#!/usr/bin/python3
+"""Run Codex CLI with scrolling activity and horizontal answers."""
+import os, re, sys, random, unicodedata
+# Keep terminal backgrounds black while preserving foreground colors.
+if sys.argv[1:2] == ['--matrix-terminal']:
+    import pty,signal,termios
+    backgrounds={str(n).encode() for n in (*range(40,48),*range(100,108))}
+    tail = b''
+    def output(fd):
+        global tail
+        data = tail + os.read(fd,65536)
+        tail = b''
+        start = data.rfind(b'\033')
+        if start>=0 and re.fullmatch(rb'\033(?:\[[0-9;:]*)?',data[start:]):
+            data,tail = data[:start],data[start:]
+        def neutral(match):
+            # Parse complete SGR color units. A foreground RGB component may
+            # itself be 48, so substituting bare numeric codes is unsafe.
+            fields=match[0][2:-1].split(b';')
+            kept=[]
+            i=0
+            while i<len(fields):
+                field=fields[i]
+                code=field.split(b':',1)[0]
+                end=i+1
+                if field in (b'38',b'48',b'58') and end<len(fields):
+                    end+={b'2':4,b'5':2}.get(fields[end],0)
+                if code==b'48' or code in backgrounds:
+                    kept.append(b'49')
+                elif code in (b'7',b'27'):
+                    # Keep the selected command legible on black.
+                    kept.append(b'4' if code==b'7' else b'24')
+                else:
+                    kept.extend(fields[i:end])
+                i=end
+            return b'\033['+b';'.join(kept)+b'm'
+        return re.sub(rb'\033\[[0-9;:]*m',neutral,data) if data else b'\033[0m'
+    def resize(*_):
+        termios.tcsetwinsize(master,termios.tcgetwinsize(0))
+    initial=termios.tcgetwinsize(0)
+    child,master=pty.fork()
+    if not child:
+        termios.tcsetwinsize(0,initial)
+        os.execvp('codex',['codex',*sys.argv[2:]])
+    signal.signal(signal.SIGWINCH,resize)
+    resize()
+    import tty
+    tty.setraw(0)
+    pty._copy(master,output)
+    os.close(master)
+    sys.exit(os.waitstatus_to_exitcode(os.waitpid(child,0)[1]))
+# Register the VGA font privately, before GTK creates its font map.
+import ctypes
+font=os.path.join(os.path.dirname(os.path.realpath(__file__)),'MatrixVGA.ttf')
+if not os.path.isfile(font):
+    font=os.path.expanduser('~/.local/share/codex-matrix/MatrixVGA.ttf')
+fc=ctypes.CDLL('libfontconfig.so.1')
+pixel=fc.FcConfigAppFontAddFile(None,os.fsencode(font))
+family='Matrix VGA' if pixel else 'DejaVu Sans Mono'
+import gi
+gi.require_version('Gtk', '3.0')
+gi.require_version('Vte', '2.91')
+from gi.repository import Gtk, Gdk, GLib, Pango, Vte, GdkPixbuf
+
+def color(value):
+    c = Gdk.RGBA()
+    c.parse('#' + value)
+    return c
+
+css = Gtk.CssProvider()
+css.load_from_data(b'''window { background-color: #000000; }
+#leading { color: #f6fffa; text-shadow: 0 0 3px #88ffb8, 0 0 9px #22ff83; }''')
+Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(),css,Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+Gtk.Settings.get_default().set_property('gtk-application-prefer-dark-theme', True)
+window = Gtk.Window(title=' ')
+window.set_default_size(1000, 700)
+window.connect('destroy', Gtk.main_quit)
+stack = Gtk.Overlay()
+window.add(stack)
+term = Vte.Terminal()
+
+term.pixel_size=32
+def font_size(width,height):
+    return 48 if width>=1450 and height>=600 else 32
+
+def fit_font(widget,rect):
+    size=font_size(rect.width,rect.height)
+    if getattr(term,'pixel_size',None)!=size:
+        term.pixel_size=size
+        term.set_font(Pango.FontDescription(f'{family} {size}px'))
+stack.connect('size-allocate',fit_font)
+term.set_font(Pango.FontDescription(f'{family} 32px'))
+term.set_scrollback_lines(30000)
+palette = '051509 ff837d 42ef79 ffd57a 68dabb 9edba3 49ffbc b7e7c6 67977b ffaba3 83ff9f ffe69e 9cfce4 c0ffbd 87ffdb e3ffea'
+bg = color('000000')
+
+term.set_colors(color('65ff9d'), bg, list(map(color, palette.split())))
+term.set_color_cursor(color('65ff9d'))
+term.set_color_highlight(color('000000'))
+term.set_color_highlight_foreground(color('ffffff'))
+term.set_margin_start(22)
+term.set_margin_end(22)
+term.set_margin_top(4)
+term.set_margin_bottom(3)
+stack.add(term)
+term.set_hexpand(True)
+term.set_vexpand(True)
+
+# Cover only the active work area. The underlying VTE transcript stays intact.
+flow = Gtk.EventBox()
+flow.set_halign(Gtk.Align.FILL)
+flow.set_valign(Gtk.Align.FILL)
+flow.set_no_show_all(True)
+stack.add_overlay(flow)
+stack.set_overlay_pass_through(flow,True)
+canvas = Gtk.Layout()
+flow.add(canvas)
+canvas.show()
+enabled = True
+hide_status = False
+uniform_green = False
+horizontal = False
+columns = []
+previous = None
+
+# Match the CLI's own labels only. Ctrl+Shift+R restores the complete terminal.
+covers = []
+def trim(rows):
+    spans = []
+    cw,ch = term.get_char_width(),term.get_char_height()
+    width = term.get_column_count()
+    # The splash can stay on the idle screen. Only cover its artwork.
+    if any('>_ OpenAI Codex (v' in row for row in rows[:5]):
+        for i,row in enumerate(rows):
+            if re.fullmatch(r'[⠁-⣿ ]+',row.strip()):
+                if spans and spans[-1][0]+spans[-1][2]==i:
+                    start,_,length=spans[-1]
+                    spans[-1]=(start,0,length+1)
+                else:
+                    spans.append((i,0,1))
+    for i,row in enumerate(rows):
+        line = row.strip()
+        if i<5 and re.fullmatch(r'>_ OpenAI Codex \(v[\d.\w-]+\)',line):
+            end = i+1
+            if end<len(rows) and rows[end].strip().startswith(('~','/','loading')):
+                end+=1
+            if end+1<len(rows) and rows[end+1].strip().startswith('To get started, describe a task'):
+                end+=2
+                while end<len(rows) and (not rows[end].strip() or re.match(r'\s*/(init|status|permissions|model|review) - ',rows[end])):
+                    end+=1
+            while end>i+1 and not rows[end-1].strip():
+                end-=1
+            spans.append((i,0,end-i))
+        elif i>=len(rows)-9:
+            if line=='› Ask Codex to do anything' and term.get_cursor_position().column==2:
+                spans.append((i,2,1))
+            elif (('for shortcuts' in line or line=='tab to queue message') and i>=len(rows)-2 or
+                  re.fullmatch(r'Local\s+\^x b cycle',line)):
+                spans.append((i,0,1))
+        if re.fullmatch(r'▸ Worked for [\dhms ]+ • \d\d?:\d\d',line):
+            spans.append((i,0,1))
+    if hide_status:
+        # The status bar can wrap. Leave all lines of the input above it intact.
+        prompt=next((i for i in reversed(range(len(rows))) if rows[i].startswith(('›','❯'))),None)
+        if prompt is not None:
+            for i in range(prompt+2,len(rows)):
+                if not rows[i-1].strip() and re.search(r'(?i)^\s*(?:gpt-|o[134]\b)| · (?:Full Access|Workspace|Context |weekly )',rows[i]):
+                    spans.append((i,0,len(rows)-i))
+                    break
+    for idx,(row,col,n) in enumerate(spans):
+        if idx==len(covers):
+            mask=Gtk.Image()
+            mask.set_no_show_all(True)
+            mask.set_halign(Gtk.Align.START)
+            mask.set_valign(Gtk.Align.START)
+            stack.add_overlay(mask)
+            stack.set_overlay_pass_through(mask,True)
+            covers.append(mask)
+            stack.reorder_overlay(flow,-1)
+        mask=covers[idx]
+        size=(max(1,width-col)*cw,n*ch)
+        if getattr(mask,'pixels',None)!=(size,col):
+            pix=GdkPixbuf.Pixbuf.new(GdkPixbuf.Colorspace.RGB,False,8,*size)
+            pix.fill(0x000000ff)
+            if col==2:
+                pix.new_subpixbuf(0,1,2,ch-2).fill(0x65ff9dff)
+            mask.set_from_pixbuf(pix)
+            mask.pixels=(size,col)
+        mask.set_margin_start(term.get_margin_start()+1+col*cw)
+        mask.set_margin_top(term.get_margin_top()+1+row*ch)
+        mask.show()
+    for mask in covers[len(spans):]:
+        mask.hide()
+
+def content(lines):
+    # Terminal wraps continue the paragraph. A bullet or a blank row starts one.
+    text=[]
+    gap=''
+    for row in lines:
+        line=row.strip()
+        if not line:
+            gap='\n\n'
+            continue
+        body=' '.join(line.lstrip('•◦└│ ').split())
+        if not body:
+            continue
+        if text:
+            if line.startswith(('• ','◦ ')):
+                gap='\n\n'
+            elif line.startswith('└'):
+                gap=gap or '\n'
+            text.append(gap or ' ')
+        text.append(body)
+        gap=''
+    return ''.join(text)
+
+def screen_cells(text,rows,capacity):
+    # A line break finishes its column. A paragraph adds a clear column.
+    lines=text.split('\n')
+    cells=[line.ljust(max(1,(len(line)+rows-1)//rows)*rows) for line in lines[:-1]]
+    return (''.join(cells)+lines[-1])[-capacity:]
+
+def activity():
+    global finished,answer_ready
+    answer_ready=False
+    rows = (term.get_text_format(Vte.Format.TEXT) or '').splitlines()
+    adj = term.get_vadjustment()
+    if not enabled or term.get_has_selection() or adj.get_value()+adj.get_page_size()<adj.get_upper()-0.5:
+        trim([])
+        return
+    if direct_state in ('answer','draining'):
+        # Cover the CLI's horizontal answer until its final delta has scrolled.
+        trim(rows if len(rows)==term.get_row_count() else [])
+        width=stack.get_allocated_width()
+        height=stack.get_allocated_height()
+        composer=next((i for i in reversed(range(len(rows))) if rows[i].startswith(('›','❯'))),None)
+        if composer is not None and composer>=len(rows)-8:
+            draft=rows[composer][1:].strip()
+            if not hide_status or draft not in ('','Ask Codex to do anything'):
+                height=term.get_margin_top()+composer*term.get_char_height()
+        return width,height,'answer'
+    if len(rows) != term.get_row_count():
+        # Wrapped terminal rows can coalesce while the native answer streams.
+        answer_ready=direct_state=='done'
+        trim([])
+        return
+    trim(rows)
+    marker=next((i for i in reversed(range(len(rows))) if 'esc to interrupt' in rows[i].lower()),None)
+    if direct_state in ('done','stopped'):
+        answer_ready=direct_state!='stopped'
+        return
+    if marker is None and direct_state=='running' and previous:
+        if any('approve' in s.lower() or 'esc cancel' in s.lower() or 'esc to cancel' in s.lower() for s in rows):
+            return
+        if any(r.startswith(('›','❯')) for r in rows[-7:]):
+            return previous
+        return
+    if marker is None:
+        # Only reveal when the normal composer has returned, never over a modal.
+        composer=next((i for i in reversed(range(len(rows))) if rows[i].startswith(('›','❯'))),None)
+        if composer is not None and composer>=len(rows)-7:
+            turn=next((j for j in range(composer-1,-1,-1) if rows[j].startswith(('›','❯'))),-1)
+            body=rows[turn+1:composer]
+            answer_ready=any(s.startswith('• ') or 'Worked for ' in s for s in body) and not any('Conversation interrupted' in s for s in body)
+        # Ignore completion markers that belong to an older visible turn.
+        for row in reversed(rows[:-5]):
+            if row.lstrip().startswith(('›','❯')):
+                break
+            if 'Conversation interrupted' in row or 'Worked for ' in row:
+                if not finished and "Worked for " in row and main.target:
+                    tick("done")
+                finished=True
+                break
+        return
+    footer=marker>=len(rows)-2
+    # Reserve the whole composer, including any wrapped input lines.
+    composer=next((i for i in range(len(rows)-1,-1,-1)
+                   if rows[i].startswith(('›','❯'))),None)
+    if composer is None or (not footer and composer<=marker):
+        return
+    # Codex opens its skill and command pickers above the composer.
+    draft=rows[composer][1:].lstrip()
+    if draft.startswith('/') or '$' in draft:
+        start=0 if footer else marker+1
+        menu=rows[start:composer]
+        if any('[Skill]' in row or 'enter insert' in row or
+               re.match(r'^[›❯ ] +/\S+\s+',row) for row in menu):
+            if footer or not previous:
+                return
+            return stack.get_allocated_width(),term.get_margin_top()+(marker+1)*term.get_char_height(),previous[2]
+    busy=composer-3 if footer else marker
+    bottom=composer
+    prompt = next((i for i in range(busy-1,-1,-1) if rows[i].lstrip().startswith(('›','❯'))),-1)
+    first = prompt+1
+    if prompt>=0:
+        while first<busy and rows[first].strip():
+            first+=1
+    while first<busy and not rows[first].strip():
+        first+=1
+    lines = rows[first:busy]
+    if any('approve' in s.lower() for s in lines):
+        return
+    if direct_state is None and any('Worked for ' in s for s in lines):
+        answer_ready=True
+        return
+    if prompt<0 and lines:
+        first = next((i for i in range(busy-1,-1,-1) if rows[i].startswith(('• ','◦ '))),busy)
+        lines = rows[first:busy]
+    text=content(lines)
+    if direct_state is None and footer and previous and text.startswith(previous[2]+'\n\n'):
+        # Hold the last work frame while the CLI assembles its answer.
+        for j in range(first+1,busy):
+            if rows[j].startswith('• ') and not rows[j-1].strip():
+                before=content(rows[first:j])
+                if before==previous[2]:
+                    text=before
+                    break
+    if not text:
+        text = rows[busy].split(' (')[0].lstrip('•◦● ').strip() or 'Working'
+    key=rows[prompt].lstrip(' ›❯').strip() if prompt>=0 else ''
+    if direct_state is None:
+        collect(text,key)
+    if bottom<3 or not (main.target or children):
+        return
+    width=stack.get_allocated_width()
+    height=term.get_margin_top()+bottom*term.get_char_height()
+    # Read the actual composer so typing, paste and clearing follow Codex's state.
+    empty=rows[composer][1:].strip() in ('','Ask Codex to do anything')
+    cursor=term.get_cursor_position()
+    at_start=cursor.column==2 and not any("tab to queue message" in s for s in rows[-2:])
+    if hide_status and bottom==composer and empty and at_start:
+        height=stack.get_allocated_height()
+    return width,height,text
+
+# Only display characters actually supplied by the terminal. One new glyph per
+# display frame drains batched writes without replaying previously drawn text.
+pending_tick=None
+snapshot = ''
+prompt_key = ''
+finished = False
+
+def collect(text,prompt):
+    global snapshot,prompt_key,finished,main
+    resume=prompt.casefold().strip(' .!') in ('continue','resume','go on','继续','繼續')
+    if prompt and (finished or prompt!=prompt_key):
+        if not resume:
+            main=Stream()
+
+        snapshot=''
+        prompt_key=prompt
+    finished=False
+    if not text or text==snapshot or text=='Working':
+        return
+    if text.startswith(snapshot) and snapshot:
+        addition=text[len(snapshot):]
+    elif text in snapshot or main.target.endswith(text):
+        return
+    else:
+        # A collapsed tool block can leave the start intact or scroll it away.
+        prefix=os.path.commonprefix([snapshot,text])
+        overlap=0
+        if len(text)>=8:
+            start=snapshot.find(text[:8])
+            while start>=0:
+                if text.startswith(snapshot[start:]):
+                    overlap=len(snapshot)-start
+                    break
+                start=snapshot.find(text[:8],start+1)
+        if overlap:
+            addition=text[overlap:]
+        else:
+            start=max(prefix.rfind(' '),prefix.rfind('\n'))+1
+            addition=('\n\n' if main.target else '')+text[start:]
+    main.target+=addition
+    snapshot=text
+
+# The CLI talks to its own local app server through a private Unix socket.
+# Forward the protocol unchanged. Only public message and lifecycle events
+# are used for display. No session files, tool arguments or reasoning text.
+import json,time,tempfile,threading,subprocess
+sys.path.insert(0,os.path.expanduser('~/.local/share/codex-matrix/lib'))
+from websockets.sync.server import unix_serve
+from websockets.exceptions import ConnectionClosed
+server_process=bridge=runtime=None
+root_id=None
+direct_state=None
+children={}
+messages={}
+def append_live(source,text,paragraph=False):
+    if not text:
+        return
+    stream=main if source[0]==root_id else children.get(source[0])
+    if stream is None:
+        return
+    if stream.last!=source and stream.target:
+        text=('\n\n' if paragraph else '\n')+text.lstrip()
+    stream.last=source
+    stream.target+=text
+
+def receive(method,p):
+    global root_id,direct_state,main,finished,selection,answer_key,answer_text,answer_prefix
+    tid=p.get('threadId')
+    if method=='turn/start':
+        if direct_state in ('running','answer') or p.get('parentTurnId') or (root_id and tid!=root_id and not p.get('turnTrigger')):
+            return
+        if reveal_tick is not None:
+            end_reveal()
+        answer_key=None
+        answer_text=""
+        root_id=tid
+        children.clear()
+        slots.clear()
+        selection=None
+        messages.clear()
+        main=Stream()
+        finished=False
+        direct_state='running'
+        update()
+        return
+    if not root_id or (tid!=root_id and tid not in children):
+        return
+    item=p.get('item',{})
+    kind=item.get('type')
+    key=(tid,item.get('id') or p.get('itemId'))
+    if tid==root_id and method=='turn/completed':
+        direct_state='done' if p.get('turn',{}).get('status')=='completed' else 'stopped'
+        if direct_state=='done' and answer_key and answer_text and enabled:
+            direct_state='draining'
+        elif direct_state=='done':
+            tick('done')
+        update()
+        return
+    if method=='turn/completed' and tid in children:
+        children[tid].done=True
+        schedule()
+        return
+    if key==answer_key:
+        if method=='item/agentMessage/delta':
+            answer_text+=p.get('delta','')
+        elif method=='item/completed':
+            answer_text=item.get('text') or answer_text
+        else:
+            return
+        main.target=answer_prefix+answer_text
+        if not main.target.startswith(main.text):
+            main.text=os.path.commonprefix([main.text,main.target])
+        update()
+        schedule()
+        return
+    if direct_state!='running':
+        return
+    if method=='item/started':
+        if kind=='subAgentActivity':
+            child=item.get('agentThreadId')
+            if child and child!=root_id and item.get('kind') in ('started','interacted'):
+                if child not in children:
+                    children[child]=Stream()
+                children[child].name=item.get('agentPath') or child[-8:]
+                children[child].done=False
+            elif child in children and item.get('kind') in ('completed','interrupted'):
+                children[child].done=True
+            append_live(key,'agent '+str(item.get('agentPath') or '')+' '+str(item.get('kind') or ''))
+        elif kind=='agentMessage':
+            if tid==root_id and item.get('phase')!='commentary':
+                if item.get('phase')=='final_answer':
+                    answer_key=key
+                    answer_text=item.get('text') or ''
+                    answer_prefix=main.text+('\n\n' if main.text else '')
+                    main.target=answer_prefix+answer_text
+                    main.gap=0
+                    direct_state='answer'
+                    update()
+                return
+            messages[key]=False
+        elif kind=='commandExecution':
+            command=item.get('command','').split()
+            if command:
+                append_live(key,'Running '+os.path.basename(command[0]))
+        elif kind=='mcpToolCall':
+            append_live(key,item.get('tool',''))
+        elif kind=='collabAgentToolCall':
+            append_live(key,item.get('tool',''))
+    elif method=='item/agentMessage/delta' and key in messages:
+        messages[key]=True
+        append_live(key,p.get('delta',''),paragraph=True)
+    elif method=='item/completed' and kind=='commandExecution' and isinstance(item.get('exitCode'),int):
+        append_live(key,'\nexit '+str(item['exitCode']))
+    elif method=='item/completed' and key in messages:
+        if not messages.pop(key):
+            append_live(key,item.get('text',''),paragraph=True)
+    else:
+        return
+    update()
+    if previous and (canvas.agents!=lanes() or any(c.more() for c in lanes())):
+        schedule()
+
+def observe(message,outgoing=False):
+    try:
+        obj=json.loads(message)
+        method=obj.get('method')
+        if method in (('turn/start',) if outgoing else ('turn/completed','item/started','item/completed','item/agentMessage/delta')):
+            GLib.idle_add(receive,method,obj.get('params') or {})
+    except (ValueError,AttributeError):
+        pass
+
+def relay(client):
+    global server_process
+    proc=subprocess.Popen(['codex','app-server','--stdio'],stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL)
+    server_process=proc
+    def send():
+        try:
+            for line in proc.stdout:
+                observe(line)
+                client.send(line.decode().rstrip('\n'))
+        except (ConnectionClosed,OSError):
+            pass
+        finally:
+            client.close()
+    threading.Thread(target=send,daemon=True).start()
+    try:
+        for message in client:
+            observe(message,True)
+            proc.stdin.write(message.encode()+b'\n')
+            proc.stdin.flush()
+    except (ConnectionClosed,OSError):
+        pass
+    finally:
+        proc.stdin.close()
+        proc.terminate()
+        proc.wait()
+
+def local_args(args):
+    global runtime,bridge
+    if any(a=='--remote' or a.startswith('--remote=') or a=='--no-daemon' for a in args):
+        return args
+    runtime=tempfile.TemporaryDirectory(prefix='matrix-')
+    endpoint=runtime.name+'/cli.sock'
+    bridge=unix_serve(relay,endpoint,max_size=None,compression=None)
+    threading.Thread(target=bridge.serve_forever,daemon=True).start()
+    return ['--remote','unix://'+endpoint,*args]
+
+def shutdown():
+    if bridge:
+        bridge.shutdown()
+    if server_process and server_process.poll() is None:
+        server_process.terminate()
+        server_process.wait()
+    if runtime:
+        runtime.cleanup()
+
+# Mix independent voices into short blocks so a burst never queues a series
+# of whole samples. Keyboard sounds carry no typed text.
+import math,struct
+from collections import deque
+audio=None
+sound_on=True
+voices=deque(maxlen=32)
+tones={}
+last_tick=0
+paint_sounds=[]
+def stop_sound():
+    global audio
+    if audio is not None:
+        audio.set_state(Gst.State.NULL)
+        audio=None
+    voices.clear()
+    paint_sounds.clear()
+
+def mix_block(source,_):
+    block=[0]*240
+    for _ in range(len(voices)):
+        wave,pos=voices.popleft()
+        for i,value in enumerate(wave[pos:pos+240]):
+            block[i]+=value
+        if pos+240<len(wave):
+            voices.append((wave,pos+240))
+    buf=Gst.Buffer.new_wrapped(struct.pack('<240h',*(max(-32000,min(32000,v)) for v in block)))
+    buf.duration=5000000
+    source.emit('push-buffer',buf)
+
+def prepare_audio():
+    global audio,Gst,sound_on
+    if not sound_on or audio is not None:
+        return
+    try:
+        gi.require_version('Gst','1.0')
+        from gi.repository import Gst
+        Gst.init(None)
+        if not tones:
+            def pulse(hz,level,decay):
+                return [int(level*math.exp(-i/decay)*(math.sin(i*hz*math.tau/48000)+
+                        .33*math.sin(i*hz*1.83*math.tau/48000))) for i in range(int(decay*6))]
+            for k,hz in enumerate((1350,1740,2080,2460)):
+                tones[k]=pulse(hz,850,70)
+            tones['key']=pulse(2450,2550,55)+[0]*95+pulse(630,1800,130)
+            tones['enter']=pulse(295,2700,415)
+            tones['done']=pulse(210,2450,750)+pulse(315,1750,620)
+        audio=Gst.parse_launch('appsrc name=ticks is-live=true do-timestamp=true format=time caps=audio/x-raw,format=S16LE,rate=48000,channels=1,layout=interleaved ! pulsesink sync=false buffer-time=15000 latency-time=5000')
+        audio.get_by_name('ticks').connect('need-data',mix_block)
+        if audio.set_state(Gst.State.PLAYING)==Gst.StateChangeReturn.FAILURE:
+            raise RuntimeError()
+    except (ImportError,ValueError,GLib.Error,RuntimeError):
+        sound_on=False
+        stop_sound()
+
+def tick(code):
+    global last_tick
+    prepare_audio()
+    if audio is not None:
+        last_tick=time.monotonic()
+        voices.append((tones[code],0))
+
+def after_paint(clock):
+    for code in paint_sounds:
+        tick(code)
+    paint_sounds.clear()
+
+def quiet():
+    if audio is not None and time.monotonic()-last_tick>3:
+        stop_sound()
+    return True
+GLib.timeout_add(500,quiet)
+
+
+def grid(width,height):
+    size = term.pixel_size
+    if horizontal:
+        limit=max(1,width//(size//2))
+        return size,limit,size,limit*max(1,height//size)
+    limit = max(1,height//size)
+    pitch = size*3//4
+    capacity = max(1,width//pitch)*limit
+    return size,limit,pitch,capacity
+
+# Store the random shade along with each character, never with its screen cell.
+inks=('#0c7547','#129b59','#22bf71','#39e786','#65ff9d','#c5ffdf')
+shades='0'*11+'1'*22+'2'*32+'3'*21+'4'*11+'5'*3
+def tint(text,colors,vertical=False):
+    return ('\n' if vertical else '').join(
+        f'<span foreground="{inks[int(k)]}">{GLib.markup_escape_text(c)}</span>'
+        if not c.isspace() else c for c,k in zip(text,colors))
+
+class Stream:
+    def __init__(self):
+        self.target=self.text=self.inks=''
+        self.gap=0
+        self.changed=0
+        self.done=False
+        self.name="Main"
+        self.last=None
+    def colors(self):
+        # Newlines are kept at identical indices so paragraph padding and
+        # direction changes use exactly the same layout as the text.
+        n=len(self.text)
+        if n<len(self.inks):
+            self.inks=self.inks[:n]
+        if n>len(self.inks):
+            self.inks+=''.join('\n' if c=='\n' else random.choice(shades) for c in self.text[len(self.inks):])
+        return self.inks
+    def more(self):
+        return self.text!=self.target
+    def step(self,limit,now):
+        if not self.more():
+            return ''
+        end=len(self.text)
+        while end<len(self.target) and self.target[end]=='\n':
+            end+=1
+        self.changed=now
+        if end>len(self.text):
+            gap=(-len(self.text.rsplit('\n',1)[-1]))%limit+(end-len(self.text)-1)*limit
+            if self.gap<gap:
+                self.gap+=1
+                return ''
+        self.gap=0
+        self.text=self.target[:end+1]
+        if len(self.text)>16384 and not (self is main and direct_state in ('answer','draining')):
+            self.text=self.text[8192:]
+            self.inks=self.inks[8192:]
+            self.target=self.target[8192:]
+        return self.text[-1:] if self.text[-1:].strip() else ''
+
+main=Stream()
+
+selection=None
+slots=[]
+
+def lanes():
+    if selection is None:
+        # Fill empty slots first. Replace only a completed agent, in place.
+        for child in children.values():
+            if child in slots:
+                continue
+            if len(slots)<3:
+                slots.append(child)
+            elif not child.done:
+                vacant=next((i for i,c in enumerate(slots) if c.done),None)
+                if vacant is not None:
+                    slots[vacant]=child
+        candidates=slots
+    else:
+        candidates=[children[p] for p in selection if p in children]
+    return [main]+candidates[:3]
+
+def regions(width):
+    streams=lanes()
+    count=len(streams)-1
+    side=min(width//(count+1), (2*width)//(3*count)) if count else 0
+    side-=side%(term.pixel_size//2)
+    return [(main,width-count*side)]+[(s,side) for s in streams[1:]]
+
+def choose_agents():
+    dialog=Gtk.Dialog(title='Streams',transient_for=window,modal=True)
+    dialog.add_buttons('Cancel',Gtk.ResponseType.CANCEL,'Apply',Gtk.ResponseType.OK)
+    dialog.set_default_response(Gtk.ResponseType.OK)
+    dialog.set_default_size(480,360)
+    box=dialog.get_content_area()
+    box.set_border_width(16)
+    box.set_spacing(10)
+    box.pack_start(Gtk.Label(label='Main agent always visible  ·  Choose up to three',xalign=0),False,False,0)
+    auto=Gtk.CheckButton.new_with_label('Automatically show active agents')
+    auto.set_active(selection is None)
+    box.pack_start(auto,False,False,0)
+    scroll=Gtk.ScrolledWindow()
+    scroll.set_policy(Gtk.PolicyType.NEVER,Gtk.PolicyType.AUTOMATIC)
+    box.pack_start(scroll,True,True,0)
+    items=Gtk.Box(orientation=Gtk.Orientation.VERTICAL,spacing=6)
+    scroll.add(items)
+    buttons={}
+    def refresh(*_):
+        total=sum(b.get_active() for b in buttons.values())
+        for b in buttons.values():
+            b.set_sensitive(not auto.get_active() and (b.get_active() or total<3))
+    def populate():
+        if not dialog.get_visible():
+            return False
+        for path,stream in children.items():
+            if path not in buttons:
+                b=Gtk.CheckButton()
+                b.set_active(stream in lanes()[1:])
+                b.connect('toggled',refresh)
+                buttons[path]=b
+                items.pack_start(b,False,False,0)
+                b.show()
+            buttons[path].set_label(f'{stream.name}   ·   {"finished" if stream.done else "active"}')
+        refresh()
+        return True
+    def apply(d,response):
+        global selection
+        if response==Gtk.ResponseType.OK:
+            selection=None if auto.get_active() else [p for p,b in buttons.items() if b.get_active() and p in children][:3]
+            if previous:
+                typeset()
+                schedule()
+        GLib.source_remove(timer)
+        d.destroy()
+        term.grab_focus()
+    auto.connect('toggled',refresh)
+    dialog.connect('response',apply)
+    dialog.show_all()
+    populate()
+    timer=GLib.timeout_add(500,populate)
+    return dialog
+
+def layer(x,y,width,size):
+    label=Gtk.Label()
+    label.set_justify(Gtk.Justification.CENTER)
+    if horizontal:
+        label.set_xalign(1)
+        label.set_size_request(width,size)
+    else:
+        label.set_size_request(width,-1)
+    canvas.put(label,x,y)
+    label.show()
+    return label
+
+def typeset():
+    width,height,_=previous
+    layout=regions(width)
+    canvas.agents=[s for s,_ in layout]
+    flow.set_margin_bottom(max(0,stack.get_allocated_height()-height))
+    geometry=width,height,horizontal,tuple(canvas.agents),term.pixel_size
+    if getattr(canvas,'area',None)!=geometry:
+        for child in canvas.get_children():
+            child.destroy()
+        columns.clear()
+        backdrop=GdkPixbuf.Pixbuf.new(GdkPixbuf.Colorspace.RGB,False,8,width,height)
+        backdrop.fill(0x000000ff)
+        image=Gtk.Image.new_from_pixbuf(backdrop)
+        canvas.backdrop=image
+        canvas.put(image,0,0)
+        image.show()
+        canvas.area=geometry
+        canvas.tips={}
+    now=time.monotonic()
+    right=width
+    index=0
+    for stream,span in layout:
+        size,limit,pitch,capacity=grid(span,height)
+        count=capacity//limit
+        colors=screen_cells(stream.colors()+' '*stream.gap,limit,capacity).rjust(capacity)
+        visible=screen_cells(stream.text+' '*stream.gap,limit,capacity).rjust(capacity)
+        for i in range(count):
+            if index==len(columns):
+                if horizontal:
+                    args=(right-span,height-(count-i)*pitch,span,size)
+                else:
+                    args=(right-(count-i)*pitch,height-limit*size,pitch,size)
+                label=layer(*args)
+                columns.append([label,'',False])
+            cell=columns[index]
+            index+=1
+            label,old,hot=cell
+            part=visible[i*limit:(i+1)*limit]
+            shades_here='4'*limit if uniform_green else colors[i*limit:(i+1)*limit]
+            if old!=part or getattr(label,'shades',None)!=shades_here:
+                label.shades=shades_here
+                letters=tint(part,shades_here,not horizontal)
+                label.set_markup(f'<span font_desc="{family} {size}px">{letters}</span>')
+                cell[1]=part
+        # Follow the last five printed characters across row and column wraps.
+        tips=canvas.tips.setdefault(stream,[])
+        used=0
+        if now-stream.changed<.085:
+            for pos in range(len(visible)-1,-1,-1):
+                char=visible[pos]
+                if char.isspace() or unicodedata.combining(char):
+                    continue
+                if used==len(tips):
+                    tip=Gtk.Label()
+                    tip.set_name('leading')
+                    canvas.put(tip,0,0)
+                    tips.append(tip)
+                tip=tips[used]
+                line,offset=divmod(pos,limit)
+                label=columns[index-count+line][0]
+                text=label.get_text()
+                byte=len(text[:offset if horizontal else offset*2].encode())
+                box=label.get_layout().index_to_pos(byte)
+                if horizontal:
+                    x=right-label.get_layout().get_pixel_size()[0]+box.x//Pango.SCALE
+                    y=height-(count-line)*pitch+box.y//Pango.SCALE
+                else:
+                    x=right-(count-line)*pitch+(pitch-box.width//Pango.SCALE)//2
+                    y=height-limit*size+box.y//Pango.SCALE
+                tip.set_markup(f'<span font_desc="{family} {size}px">'+GLib.markup_escape_text(char)+'</span>')
+                canvas.move(tip,x,y)
+                tip.show()
+                used+=1
+                if used==5:
+                    break
+        for tip in tips[used:]:
+            tip.hide()
+        right-=span
+    flow.show()
+
+def write_next(widget,clock):
+    global pending_tick,direct_state
+    width,height,_=previous
+    now=time.monotonic()
+    layout=regions(width)
+    for i,(s,span) in enumerate(layout):
+        limit=grid(span,height)[1]
+        if s.step(limit,now) and sound_on:
+            paint_sounds.append(i)
+    typeset()
+    if direct_state=='draining' and not main.more() and now-main.changed>=.13:
+        pending_tick=None
+        direct_state='done'
+        tick('done')
+        GLib.idle_add(update)
+        return False
+    if direct_state=='draining':
+        return True
+    if any(s.more() or now-s.changed<.085 for s,_ in layout) or canvas.agents!=lanes():
+        return True
+    pending_tick=None
+    return False
+
+def schedule():
+    global pending_tick
+    if pending_tick is None and previous:
+        pending_tick=stack.add_tick_callback(write_next)
+
+# A single randomized schedule, keyed by physical terminal cell. A wide
+# glyph owns every cell it spans. Each replacement has its own short blank interval.
+def register(label,text,size,origin,slots,side,vertical=False,offset=0):
+    label.glyphs=[GLib.markup_escape_text(c) for c in text]
+    label.lit=[side==0]*len(text)
+    label.pixels=size
+    if side==0:
+        colors=getattr(label,'shades',None)
+        if colors is None:
+            colors='4'*len(text) if uniform_green else ''.join(random.choices(shades,k=len(text)))
+        colors='\n'.join(colors) if vertical else colors
+        label.glyphs=[f'<span foreground="{inks[int(k)]}">{c}</span>' if c.strip() else c
+                      for c,k in zip(label.glyphs,colors)]
+    col,row=origin
+    for i,c in enumerate(text):
+        if c=='\n':
+            row+=1
+            continue
+        wide=unicodedata.east_asian_width(c) in 'WF'
+        length=2 if wide else 1
+        if unicodedata.combining(c):
+            if i and not text[i-1].isspace():
+                label.glyphs[i-1]+=label.glyphs[i]
+                label.glyphs[i]=''
+            continue
+        if not c.isspace():
+            # Wider vertical columns may straddle two answer cells. Clear
+            # the whole glyph before either overlapping cell is revealed.
+            if vertical:
+                cell=size//2
+                start=offset+(size*3//4-length*cell)//2
+                keys=[(col+n,row) for n in range(start//cell,(start+length*cell-1)//cell+1)]
+            else:
+                keys=[(col+n,row) for n in range(length)]
+            groups=[slots[k] for k in keys if k in slots]
+            pair=groups[0] if groups else [[],[]]
+            for other in groups[1:]:
+                if other is not pair:
+                    pair[0].extend(other[0])
+                    pair[1].extend(other[1])
+                    for k,v in slots.items():
+                        if v is other:
+                            slots[k]=pair
+            for k in keys:
+                slots[k]=pair
+            pair[side].append((label,i))
+        if not vertical:
+            col+=length
+
+def change_cells(batch,side):
+    changed=set()
+    for pair in batch:
+        for label,index in pair[side]:
+            label.lit[index]=bool(side)
+            changed.add(label)
+    for label in changed:
+        parts=[]
+        lit=True
+        for on,c in zip(label.lit,label.glyphs):
+            if on!=lit and not c.isspace() and c:
+                parts.append('</span>' if on else '<span alpha="1">')
+                lit=on
+            parts.append(c)
+        if not lit:
+            parts.append('</span>')
+        label.set_markup(f'<span font_desc="{family} {label.pixels}px" foreground="#65ff9d">'+''.join(parts)+'</span>')
+        label.show()
+
+answer_ready=False
+answer_key=None
+answer_prefix=''
+answer_text=''
+reveal_tick=None
+
+def end_reveal(*_):
+    global reveal_tick,direct_state
+    if direct_state=='draining':
+        direct_state='stopped'
+        update()
+    if reveal_tick is not None:
+        GLib.source_remove(reveal_tick)
+        reveal_tick=None
+        flow.hide()
+        canvas.area=None
+    return False
+
+def start_reveal():
+    global reveal_tick
+    width,work_height,sideways,_,size=canvas.area
+    for tips in canvas.tips.values():
+        for tip in tips:
+            tip.hide()
+    full=stack.get_allocated_height()
+    flow.set_margin_bottom(0)
+    bg=GdkPixbuf.Pixbuf.new(GdkPixbuf.Colorspace.RGB,False,8,width,full)
+    bg.fill(0x000000ff)
+    canvas.backdrop.set_from_pixbuf(bg)
+    slots={}
+    cell=size//2
+    left=width%cell
+    top=work_height%size
+    for label,part,_ in columns:
+        if part.strip():
+            x=canvas.child_get_property(label,'x')
+            y=canvas.child_get_property(label,'y')
+            col,offset=divmod(x-left,cell)
+            if sideways:
+                col=x//cell
+            register(label,label.get_text(),size,(col,y//size),slots,0,not sideways,offset)
+    x=int(width*.05)
+    line_width=width-2*x
+    layout=canvas.create_pango_layout('')
+    layout.set_width(line_width*Pango.SCALE)
+    layout.set_wrap(Pango.WrapMode.WORD_CHAR)
+    text=answer_text.rstrip()
+    raw=text.encode()
+    layout.set_text(text,-1)
+    pixels=size
+    layout.set_font_description(Pango.FontDescription(f'{family} {pixels}px'))
+    lines=layout.get_lines_readonly()
+    max_rows=max(1,(work_height-top)//pixels-1)
+    long_reply=len(lines)>max_rows
+    parts=[raw[line.start_index:line.start_index+line.length].decode() for line in lines[-max_rows:]]
+    height=len(parts)*pixels
+    y=max(top,min(int(work_height*.395),(work_height-height)//2))
+    # For a long reply, match the terminal viewport, including its wrapping.
+    # Scrollback remains native and is never rebuilt from these labels.
+    if long_reply:
+        screen=(term.get_text_format(Vte.Format.TEXT) or '').splitlines()
+        prompt=next((i for i in reversed(range(len(screen))) if screen[i].startswith(('›','❯'))),None)
+        if prompt is not None and len(screen)==term.get_row_count():
+            # Codex may pin the question above and put "Worked for" either
+            # before or after the answer. Anchor on the last answer line.
+            end=next((i+1 for i in range(prompt-1,-1,-1)
+                      if screen[i].strip() and screen[i].strip().lstrip('• ')[-20:] in text),0)
+            if end:
+                first=next((i+1 for i in range(end-1,-1,-1)
+                            if screen[i].startswith(('›','❯')) or 'Worked for ' in screen[i]),0)
+                if first<end:
+                    x=term.get_margin_start()+1
+                    y=term.get_margin_top()+1+first*term.get_char_height()
+                    parts=screen[first:end]
+    col=max(0,round((x-left)/cell))
+    row=max(0,round((y-top)/size))
+    x=left+col*cell
+    rows=[]
+    for i,part in enumerate(parts):
+        if part.strip():
+            label=Gtk.Label()
+            register(label,part,size,(col,row+i),slots,1)
+            y=top+(row+i)*size
+            canvas.put(label,x,y)
+            rows.append((label,y))
+    # Some answer positions coincide with spaces or an unfilled stream.
+    # Carry forward recent stream glyphs there for the last frame of code.
+    vacant=[(key,pair) for key,pair in slots.items() if pair[1] and not pair[0]]
+    if vacant:
+        source=[c for label,part,_ in columns for c in part if 33<=ord(c)<=126]
+        if not source:
+            source=[c for label,part,_ in columns for c in part if not c.isspace()]
+        if source:
+            random.shuffle(vacant)
+            fills={}
+            for n,((col,row),pair) in enumerate(vacant):
+                if pair[0]:
+                    continue
+                fills.setdefault(row,{})[col]=source[-1-n%len(source)]
+            for row,chars in fills.items():
+                code=''.join(chars.get(j,' ') for j in range(max(chars)+1))
+                label=Gtk.Label()
+                label.shades='4'*len(code) if uniform_green else ''.join(random.choices(shades,k=len(code)))
+                label.set_markup(f'<span font_desc="{family} {size}px">'+tint(code,label.shades)+'</span>')
+                canvas.put(label,left,top+row*size)
+                register(label,code,size,(0,row),slots,0)
+                label.show()
+    swaps=list({id(group):group for group in slots.values()}.values())
+    random.shuffle(swaps)
+    total=len(swaps)
+    waiting=deque()
+    blank=.080
+    duration=min(2.5,max(.7,total/180))
+    start=time.monotonic()+(.12 if vacant else 0)
+    cursor=Gtk.Label()
+    cursor.set_markup(f'<span font_desc="{family} {pixels}px" background="#47efe2"> </span>')
+    canvas.put(cursor,0,0)
+    placed=False
+
+    def clear():
+        nonlocal placed
+        elapsed=time.monotonic()-start
+        if stack.get_allocated_width()!=width or stack.get_allocated_height()!=full:
+            end_reveal()
+            return False
+        if swaps or waiting:
+            left=max(0,total-int(total*elapsed/duration))
+            if left<len(swaps):
+                batch=swaps[left:]
+                del swaps[left:]
+                change_cells(batch,0)
+                waiting.append((time.monotonic()+blank,batch))
+            while waiting and time.monotonic()>=waiting[0][0]:
+                _,batch=waiting.popleft()
+                change_cells(batch,1)
+                if sound_on and any(new for _,new in batch):
+                    paint_sounds.append(0)
+            return True
+        if not rows:
+            end_reveal()
+            return False
+        if not placed:
+            label,top=rows[-1]
+            cursor_x=x+label.get_preferred_width()[1]
+            if cursor_x+pixels//2>width-x:
+                cursor_x,top=x,top+pixels
+            canvas.move(cursor,cursor_x,top)
+            placed=True
+        elapsed-=duration+blank
+        cursor.set_visible(int(elapsed*2.5)%2==0)
+        if not long_reply and elapsed>=2.4:
+            end_reveal()
+            return False
+        return True
+    reveal_tick=GLib.timeout_add(20,clear)
+
+def update():
+    global previous,pending_tick
+    state=activity()
+    if direct_state=='draining' and state:
+        schedule()
+    if reveal_tick is not None and (state or not answer_ready):
+        end_reveal()
+    if state==previous and (not state or not main.more() or pending_tick is not None):
+        return True
+    previous=state
+    if not state:
+        if pending_tick is not None:
+            stack.remove_tick_callback(pending_tick)
+            pending_tick=None
+        if answer_ready and answer_key and flow.get_visible() and any(c.text for c in lanes()):
+            start_reveal()
+        else:
+            flow.hide()
+        return True
+    typeset()
+    schedule()
+    return True
+term.connect('contents-changed',lambda *_: update())
+term.connect('selection-changed',lambda *_: update())
+term.get_vadjustment().connect('value-changed',lambda *_: update())
+GLib.timeout_add(120,update)
+
+def shortcut(widget,event):
+    global enabled,hide_status,horizontal,sound_on,uniform_green
+    if reveal_tick is not None or direct_state=='draining':
+        end_reveal()
+    mods = Gdk.ModifierType
+    if event.keyval == Gdk.KEY_F11 and not (event.state & Gtk.accelerator_get_default_mod_mask()):
+        if window.get_window().get_state() & Gdk.WindowState.FULLSCREEN:
+            window.unfullscreen()
+        else:
+            window.fullscreen()
+        return True
+    chord = mods.CONTROL_MASK | mods.SHIFT_MASK
+    if event.state & chord != chord:
+        if not event.state & (mods.CONTROL_MASK | mods.MOD1_MASK | mods.SUPER_MASK):
+            if event.keyval in (Gdk.KEY_Return,Gdk.KEY_KP_Enter):
+                tick('enter')
+            elif Gdk.keyval_to_unicode(event.keyval)>=32 or event.keyval in (Gdk.KEY_BackSpace,Gdk.KEY_Delete):
+                tick('key')
+        return False
+    key = Gdk.keyval_name(event.keyval).lower()
+    if key == 'b':
+        uniform_green=not uniform_green
+        if previous:
+            typeset()
+    elif key == 'a':
+        choose_agents()
+    elif key == 'r':
+        enabled = not enabled
+        update()
+    elif key == 's':
+        sound_on=not sound_on
+        if not sound_on:
+            stop_sound()
+    elif key == 'm':
+        horizontal=not horizontal
+        if previous:
+            typeset()
+            schedule()
+    elif key == 'h':
+        hide_status = not hide_status
+        update()
+    elif key == 'c':
+        term.copy_clipboard_format(Vte.Format.TEXT)
+    elif key == 'v':
+        term.paste_clipboard()
+    else:
+        return False
+    return True
+window.connect('key-press-event',shortcut)
+term.connect('button-press-event',end_reveal)
+term.connect('scroll-event',end_reveal)
+term.connect('child-exited',lambda *_: window.destroy())
+def started(terminal,pid,error,*args):
+    if error:
+        print(error,file=sys.stderr)
+        window.destroy()
+window.show_all()
+window.get_frame_clock().connect('after-paint',after_paint)
+term.grab_focus()
+env = dict(os.environ,TERM='xterm-256color',COLORTERM='truecolor',COLORFGBG='15;0')
+term.spawn_async(Vte.PtyFlags.DEFAULT,os.getcwd(),[sys.executable,os.path.abspath(__file__),'--matrix-terminal',*local_args(['-c','tui.theme="Matrix"','-c','tui.status_line_use_colors=false',*sys.argv[1:]])],
+                 [f'{k}={v}' for k,v in env.items()],GLib.SpawnFlags.SEARCH_PATH,
+                 None,None,-1,None,started,None)
+try:
+    Gtk.main()
+finally:
+    stop_sound()
+    shutdown()
