@@ -1,11 +1,17 @@
 # Codex Matrix
 
+English · [简体中文](README.zh-CN.md)
+
 A pixel-green terminal for Codex CLI on **Linux, Windows and macOS**. All three launchers run the same Electron app. Letters flow from real Codex activity, starting at the bottom right. When Codex finishes, the code clears in random cells and the answer appears horizontally.
 
 > [!WARNING]
 > **Untested on macOS.** The installer and app have not been tested on a Mac. Installation, keyboard shortcuts, audio and fullscreen behavior may differ on Intel and Apple silicon.
 
 [Download ZIP](https://github.com/RamRuenchin/codex-matrix-/archive/refs/heads/main.zip) · [Linux](#linux) · [Windows](#windows) · [macOS](#macos) · [Shortcuts](#shortcuts)
+
+[![Green characters streaming across the Codex Matrix terminal](demo/codex-matrix.png)](https://github.com/RamRuenchin/codex-matrix-/blob/main/demo/codex-matrix.mp4)
+
+[Watch the 53-second demo](https://github.com/RamRuenchin/codex-matrix-/blob/main/demo/codex-matrix.mp4) · [Download the MP4 (8 MB)](https://raw.githubusercontent.com/RamRuenchin/codex-matrix-/main/demo/codex-matrix.mp4)
 
 ## Use another coding assistant or operating system
 
