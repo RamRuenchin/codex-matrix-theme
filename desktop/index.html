@@ -1,0 +1,18 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; font-src 'self'; style-src 'self' 'unsafe-inline'">
+<title>Codex Matrix</title>
+<link rel="stylesheet" href="node_modules/@xterm/xterm/css/xterm.css">
+<style>
+@font-face{font-family:VGA;src:url('../MatrixVGA.ttf')}
+body{background:black;color:#65ff9d;margin:0;font:24px VGA,monospace;overflow:hidden}
+#host{position:absolute;inset:4px 8px}
+canvas#flow{position:absolute;top:0;left:0;pointer-events:none}
+dialog{background:black;color:inherit;border:1px solid;max-height:75vh}
+label{display:block}input{accent-color:#65ff9d}button{background:black;color:inherit;font:inherit;border:1px solid;margin-top:1em}
+</style>
+<div id="host"></div><canvas id="flow" hidden></canvas>
+<dialog><form method="dialog"><div id="agents"></div><button>Apply</button></form></dialog>
+<script src="node_modules/@xterm/xterm/lib/xterm.js"></script>
+<script src="node_modules/@xterm/addon-fit/lib/addon-fit.js"></script>
+<script src="stream.js"></script><script src="view.js"></script>
