@@ -6,14 +6,15 @@ function trim(){
   const b=term.buffer.active
   cover.clearRect(0,0,mask.width,mask.height)
   draftTop=0
-  if(!enabled||pending||scrolling)return
+  if(!enabled||pending||b.viewportY<b.baseY)return
   const rows=Array.from({length:term.rows},(_,i)=>b.getLine(b.viewportY+i)?.translateToString(true)||'')
   const screen=host.querySelector('.xterm-screen').getBoundingClientRect()
   const dy=screen.height/term.rows,dx=screen.width/term.cols
   const top=i=>Math.round(screen.top+i*dy)
   cover.fillStyle='black'
   const block=(i,n=1,x=0)=>cover.fillRect(x,top(i),mask.width,top(i+n)-top(i))
-  const prompt=rows.findLastIndex(line=>/^[›❯]/.test(line))
+  const statusLine=/^[ ]*(?:gpt-|o[134]\b)| · (?:Full Access|Workspace|Context |weekly )/i
+  const prompt=rows.findLastIndex(line=>/^\s*[›❯]/.test(line))
   const header=rows.findIndex((line,i)=>i<6&&line.includes('>_ OpenAI Codex (v'))
   if(header>=0){
     block(header)
@@ -26,10 +27,21 @@ function trim(){
     if(/^\s*(~|\/|[A-Z]:|loading)/i.test(rows[header+1]||''))block(header+1)
     for(let i=0;i<rows.length;i++)if(/^[⠀-⣿ ]+$/.test(rows[i]))block(i)
   }
+  // Codex can draw each footer row separately, including a trailing shortcut hint.
+  if(hidden){
+    for(let i=Math.max(prompt+1,rows.length-6,1);i<rows.length;i++){
+      if(!statusLine.test(rows[i]))continue
+      const above=rows[i-1].trim()
+      if(/^─{3,}$/.test(above)||(!above&&prompt>=0)||i===prompt+1){
+        block(i,rows.length-i)
+        break
+      }
+    }
+  }
   if(prompt<0)return
   draftTop=top(prompt)
   // Codex redraws the composer after edits, including paste and Ctrl+U.
-  const draft=rows[prompt].slice(1).trim()
+  const draft=rows[prompt].trimStart().slice(1).trim()
   if(board.active && b.cursorY===prompt){
     editing=b.cursorX>2 || !!(draft && draft!=='Ask Codex to do anything')
     if(!editing)menu=false
@@ -38,9 +50,6 @@ function trim(){
     block(prompt,1,Math.ceil(screen.left+2*dx)+2)
   for(let i=prompt+1;i<rows.length;i++){
     const text=rows[i]
-    if(hidden&&(/^[ ]*(?:gpt-|o[134]\b)| · (?:Full Access|Workspace|Context |weekly )/i.test(text))&&!rows[i-1].trim()){
-      block(i,rows.length-i);break
-    }
     if(i>=rows.length-2&&/for shortcuts|tab to queue message/.test(text))block(i)
   }
 }
