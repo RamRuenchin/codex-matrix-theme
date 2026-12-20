@@ -1,17 +1,19 @@
-# Codex Matrix
+# Codex Matrix Theme
 
 English · [简体中文](README.zh-CN.md)
 
-A pixel-green terminal for Codex CLI on **Linux, Windows and macOS**. All three launchers run the same Electron app. Letters flow from real Codex activity, starting at the bottom right. When Codex finishes, the code clears in random cells and the answer appears horizontally.
+Watch OpenAI Codex CLI work in a live Matrix theme. Green characters flow from the bottom right as Codex works, with separate streams for parallel subagents and optional retro sound effects. When the task finishes, the digital rain clears to reveal the answer.
+
+The theme runs in a separate Electron launcher for **Linux, Windows and macOS**. It uses your existing Codex account and settings.
 
 > [!WARNING]
 > **Untested on macOS.** The installer and app have not been tested on a Mac. Installation, keyboard shortcuts, audio and fullscreen behavior may differ on Intel and Apple silicon.
 
-[Download ZIP](https://github.com/RamRuenchin/codex-matrix-/archive/refs/heads/main.zip) · [Linux](#linux) · [Windows](#windows) · [macOS](#macos) · [Shortcuts](#shortcuts)
+[Download ZIP](https://github.com/RamRuenchin/codex-matrix-theme/archive/refs/heads/main.zip) · [Linux](#linux) · [Windows](#windows) · [macOS](#macos) · [Shortcuts](#shortcuts)
 
-[![Green characters streaming across the Codex Matrix terminal](demo/codex-matrix.png)](https://github.com/RamRuenchin/codex-matrix-/blob/main/demo/codex-matrix.mp4)
+[![Green characters streaming across the Codex Matrix terminal](demo/codex-matrix.png)](https://github.com/RamRuenchin/codex-matrix-theme/blob/main/demo/codex-matrix.mp4)
 
-[Watch the 53-second demo](https://github.com/RamRuenchin/codex-matrix-/blob/main/demo/codex-matrix.mp4) · [Download the MP4 (8 MB)](https://raw.githubusercontent.com/RamRuenchin/codex-matrix-/main/demo/codex-matrix.mp4)
+[Watch the 53-second demo](https://github.com/RamRuenchin/codex-matrix-theme/blob/main/demo/codex-matrix.mp4) · [Download the MP4 (8 MB)](https://raw.githubusercontent.com/RamRuenchin/codex-matrix-theme/main/demo/codex-matrix.mp4)
 
 ## Use another coding assistant or operating system
 
@@ -20,7 +22,7 @@ A pixel-green terminal for Codex CLI on **Linux, Windows and macOS**. All three 
 If your agent can read this repository, paste this short version to get started.
 
 ```text
-Read https://github.com/RamRuenchin/codex-matrix-/blob/main/VIBE-CODING-PROMPT.md
+Read https://github.com/RamRuenchin/codex-matrix-theme/blob/main/VIBE-CODING-PROMPT.md
 and follow its build prompt for my coding assistant on this computer.
 Detect my system, ask which assistant to wrap if unclear, then build and
 test a separate launcher. Keep my existing setup intact.

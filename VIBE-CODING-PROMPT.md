@@ -11,7 +11,7 @@ This is a prompt for building a port. The bundled launchers currently target Cod
 ```text
 Target coding assistant or harness = auto-detect
 Computer, OS, architecture, shell and display = auto-detect
-Reference = https://github.com/RamRuenchin/codex-matrix-
+Reference = https://github.com/RamRuenchin/codex-matrix-theme
 Preferred command = <target>-matrix
 Language for setup instructions = the language I use with you
 

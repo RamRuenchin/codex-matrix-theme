@@ -1,17 +1,19 @@
-# Codex Matrix
+# Codex Matrix Theme
 
 [English](README.md) · 简体中文
 
-Codex Matrix 是一款为 Codex CLI 打造的绿色像素风终端，支持 **Linux、Windows 和 macOS**。三个平台的启动器都运行同一个 Electron 应用。字符流从右下角开始，随 Codex 的实际操作实时变化。Codex 完成任务后，屏幕上的字符会随机逐格消失，回答随之横向显示。
+为 OpenAI Codex CLI 换上《黑客帝国》风格的动态主题。Codex 工作时，绿色字符从右下角涌出，并行运行的子智能体各有一条独立的字符流。你还可以开启复古音效。任务完成后，代码雨逐渐散去，露出完整回答。
+
+主题通过独立的 Electron 启动器运行，支持 **Linux、Windows 和 macOS**，沿用你现有的 Codex 账号和设置。
 
 > [!WARNING]
 > **尚未在 macOS 上测试。** 安装程序和应用均未在 Mac 上测试。使用 Intel 处理器和 Apple 芯片的 Mac 在安装、快捷键、音频和全屏显示方面可能有所不同。
 
-[下载 ZIP](https://github.com/RamRuenchin/codex-matrix-/archive/refs/heads/main.zip) · [Linux](#linux) · [Windows](#windows) · [macOS](#macos) · [快捷键](#快捷键)
+[下载 ZIP](https://github.com/RamRuenchin/codex-matrix-theme/archive/refs/heads/main.zip) · [Linux](#linux) · [Windows](#windows) · [macOS](#macos) · [快捷键](#快捷键)
 
-[![Codex Matrix 终端中的绿色字符流](demo/codex-matrix.png)](https://github.com/RamRuenchin/codex-matrix-/blob/main/demo/codex-matrix.mp4)
+[![Codex Matrix 终端中的绿色字符流](demo/codex-matrix.png)](https://github.com/RamRuenchin/codex-matrix-theme/blob/main/demo/codex-matrix.mp4)
 
-[观看 53 秒演示视频](https://github.com/RamRuenchin/codex-matrix-/blob/main/demo/codex-matrix.mp4) · [下载 MP4（8 MB）](https://raw.githubusercontent.com/RamRuenchin/codex-matrix-/main/demo/codex-matrix.mp4)
+[观看 53 秒演示视频](https://github.com/RamRuenchin/codex-matrix-theme/blob/main/demo/codex-matrix.mp4) · [下载 MP4（8 MB）](https://raw.githubusercontent.com/RamRuenchin/codex-matrix-theme/main/demo/codex-matrix.mp4)
 
 ## 使用其他编程助手或操作系统
 
@@ -20,7 +22,7 @@ Codex Matrix 是一款为 Codex CLI 打造的绿色像素风终端，支持 **Li
 如果你的智能体能读取本仓库，可以直接粘贴以下简短提示词。
 
 ```text
-请阅读 https://github.com/RamRuenchin/codex-matrix-/blob/main/VIBE-CODING-PROMPT.md
+请阅读 https://github.com/RamRuenchin/codex-matrix-theme/blob/main/VIBE-CODING-PROMPT.md
 按照其中的构建提示词，为我在这台电脑上使用的编程助手制作一个独立启动器。
 先检测我的系统。如果无法确定我要用哪款助手，请先问我。
 然后构建并测试启动器，保留我现有的环境和配置。
