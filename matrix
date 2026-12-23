@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+set -eu
+case "${1:-}" in
+  agy|claude|codex|opencode) ;;
+  *) echo "Usage: matrix <agy|claude|codex|opencode>" >&2; exit 2 ;;
+esac
+dir="$(cd "$(dirname "$0")" && pwd)/desktop"
+if [[ -t 0 && -t 1 ]]; then
+  handoff="$(mktemp "${TMPDIR:-/tmp}/matrix-handoff.XXXXXX")"
+  trap 'rm -f "$handoff"' EXIT
+  status=0
+  MATRIX_HANDOFF_FILE="$handoff" node "$dir/node_modules/electron/cli.js" "$dir/main.js" -- "$1" || status=$?
+  if [[ -s "$handoff" ]]; then
+    cmd=()
+    while IFS= read -r -d '' arg; do
+      cmd+=("$arg")
+    done < "$handoff"
+    rm -f "$handoff"
+    trap - EXIT
+    if ((${#cmd[@]})); then
+      exec "${cmd[@]}"
+    fi
+  fi
+  exit "$status"
+fi
+exec node "$dir/node_modules/electron/cli.js" "$dir/main.js" -- "$1"

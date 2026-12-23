@@ -11,9 +11,33 @@ class Lane {
     if(!this.queue.length)return
     const c=this.queue.shift()
     const r=Math.random()*100
-    this.cells.push({c,ink:shades[[11,33,65,86,97,100].findIndex(n=>r<n)]})
+    const shade=[11,33,65,86,97,100].findIndex(n=>r<n)
+    this.cells.push({c,base:c,shade,ink:shades[shade],ttl:0})
     if(this.cells.length>20000)this.cells.splice(0,5000)
     return c.trim()
+  }
+  mutate(cap=400,uniform=false){
+    const n=this.cells.length,start=Math.max(0,n-cap)
+    for(let j=start;j<n;j++){
+      const cell=this.cells[j]
+      if(cell.ttl>0&&--cell.ttl===0)cell.c=cell.base
+    }
+    if(n<=start)return
+    const flips=Math.max(1,Math.round((n-start)*.015))
+    for(let k=0;k<flips;k++){
+      const cell=this.cells[start+Math.floor(Math.random()*(n-start))]
+      if(!cell||!cell.base.trim())continue
+      if(!uniform&&Math.random()<.65){
+        cell.shade=Math.max(0,Math.min(4,cell.shade+(Math.random()<.5?-1:1)))
+        cell.ink=shades[cell.shade]
+      }else{
+        const code=cell.base.charCodeAt(0)
+        if(code>=33&&code<=126){
+          cell.c=String.fromCharCode(code>=34&&code<=125?code^1:code===33?35:124)
+          cell.ttl=2
+        }
+      }
+    }
   }
   visible(limit,capacity){
     let out=[],row=[]
@@ -40,7 +64,7 @@ class Streams {
   reset(id){
     this.root=id;this.active=true;this.done=false;this.answer=false;this.answerLength=0
     this.lanes=new Map([[id,new Lane('Main')]])
-    this.messages=new Map();this.selected=null
+    this.messages=new Map();this.live=new Set();this.selected=null
   }
   receive(method,p){
     if(method==='turn/start'||method==='turn/started'){
@@ -55,6 +79,8 @@ class Streams {
     const lane=this.lanes.get(p.thread)
     if(!this.active||!lane)return
     const key=p.thread+':'+p.id
+    // Claude Code: the main agent is idle while background agents still work.
+    if(method==='main/idle'){lane.finished=true;return}
     if(method==='turn/completed'){
       lane.finished=true
       if(this.root===p.thread){
@@ -62,6 +88,8 @@ class Streams {
         if(p.status!=='completed'||!this.answer)this.active=false
       }
     } else if(method==='item/agentMessage/delta'){
+      // agy feeds a lane from its screen; the transcript copy then only ends the answer.
+      if(p.id==='live')this.live.add(p.thread)
       const text=this.messages.get(key)||''
       this.messages.set(key,text+(p.delta||''))
       lane.append(key,p.delta)
@@ -78,7 +106,7 @@ class Streams {
     } else if(method==='item/completed'){
       if(p.kind==='agentMessage'){
         const received=this.messages.get(key)||''
-        if(p.text && p.text!==received){
+        if(p.text && p.text!==received && !this.live.has(p.thread)){
           // Completions can contain a missing tail or replace an earlier partial draft.
           const suffix=p.text.startsWith(received)?p.text.slice(received.length):p.text
           lane.append(p.text.startsWith(received)?key:key+'-final',suffix)
@@ -100,4 +128,4 @@ class Streams {
     return [this.lanes.get(this.root),...ids.map(id=>this.lanes.get(id)).filter(Boolean).slice(0,3)]
   }
 }
-if(typeof module!=='undefined')module.exports={Lane,Streams}
+if(typeof module!=='undefined')module.exports={Lane,Streams,shades}

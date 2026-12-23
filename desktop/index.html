@@ -1,18 +1,66 @@
 <!doctype html>
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; font-src 'self'; style-src 'self' 'unsafe-inline'">
-<title>Codex Matrix</title>
-<link rel="stylesheet" href="node_modules/@xterm/xterm/css/xterm.css">
+<title>Matrix</title>
 <style>
 @font-face{font-family:VGA;src:url('../MatrixVGA.ttf')}
-body{background:black;color:#65ff9d;margin:0;font:24px VGA,monospace;overflow:hidden}
-#host{isolation:isolate;position:absolute;inset:4px 8px}
-canvas{position:absolute;top:0;left:0;pointer-events:none}
-dialog{background:black;color:inherit;border:1px solid;max-height:75vh}
-label{display:block}input{accent-color:#65ff9d}button{background:black;color:inherit;font:inherit;border:1px solid;margin-top:1em}
+:root{--green:#65ff9d;--dim:#22bf71;--faint:#0c7547;--bright:#c5ffdf;--dot:2px}
+*{box-sizing:border-box;-webkit-font-smoothing:none;font-synthesis:none}
+html,body{height:100%;margin:0;background:#000;color:var(--green);font:32px/1 VGA,monospace;overflow:hidden}
+#app{display:flex;flex-direction:column;height:100%;padding:0 1ch}
+#log{flex:1;overflow-y:auto;white-space:pre-wrap;overflow-wrap:anywhere;scrollbar-width:none}
+#flow{position:absolute;pointer-events:none;image-rendering:pixelated}
+.item{margin:0 0 1em}
+.user{color:var(--bright)}
+.thought{color:var(--dim)}
+.thought::before{content:'thinking  ';color:var(--faint)}
+.note{color:var(--dim)}
+.tool,.subagent>.head{cursor:pointer;color:var(--dim)}
+.tool .row::before{content:'[+] '}
+.tool.open .row::before{content:'[-] '}
+.tool>.row:hover,.subagent>.head:hover{color:#000;background:var(--dim)}
+.tool pre,.subagent .kids{margin:0 0 0 2ch;color:var(--green)}
+.subagent .kids{padding-left:2ch}
+.h,b,strong{font-weight:normal;color:var(--bright)}
+i,em{font-style:normal;color:var(--dim)}
+pre{margin:1em 0;white-space:pre-wrap;color:var(--bright);font:inherit}
+code{color:var(--bright);font:inherit}
+#composer{display:flex;padding-top:1em}
+#entry{position:relative;flex:1;display:grid}
+#input,#mirror{grid-area:1/1;background:transparent;color:var(--green);border:0;outline:0;resize:none;font:inherit;line-height:1;padding:0;margin:0;white-space:pre-wrap;overflow-wrap:anywhere;scrollbar-width:none}
+#input{caret-color:transparent}
+#mirror{pointer-events:none;color:transparent;overflow:hidden}
+#caret{background:var(--faint);color:var(--green)}
+#input:focus+#mirror #caret{background:var(--green);color:#000;animation:blink 1.06s steps(1,end) infinite}
+#input:focus+#mirror #caret.solid{animation:none}
+@keyframes blink{50%{background:transparent;color:transparent}}
+#status{color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:clip;padding:0}
+#status [data-pick]{cursor:pointer}
+#status [data-pick]:hover{color:#000;background:var(--green)}
+#menu{max-height:8em;overflow-y:auto;scrollbar-width:none;border:var(--dot) solid var(--faint);background:#000}
+#menu div{white-space:nowrap;overflow:hidden;text-overflow:clip;padding:0 1ch}
+#menu div.on{color:#000;background:var(--green)}
+#menu small,dialog small{color:var(--dim);font-size:1em}
+#menu div.on small{color:#000}
+body.modal #app,body.modal #app *{color:var(--faint)!important;background:#000!important;border-color:var(--faint)!important}
+body.modal #caret{visibility:hidden}
+dialog{background:#000;color:var(--green);border:var(--dot) solid var(--green);box-shadow:0 0 0 1ch #000;padding:1em 2ch;max-height:80vh;max-width:min(92vw,1000px);font:inherit;line-height:1;overflow:auto;scrollbar-width:none}
+dialog::backdrop{background:transparent}
+dialog h1{font:inherit;color:#000;background:var(--green);margin:0 0 1em;padding:0 1ch}
+dialog button{display:block;width:100%;text-align:left;background:#000;color:var(--green);border:0;font:inherit;line-height:1;padding:0 1ch;cursor:pointer}
+dialog button:focus,dialog button:hover{outline:0;color:#000;background:var(--green)}
+dialog button:focus small,dialog button:hover small{color:#000}
+::selection{background:#14462a}
 </style>
-<div id="host"></div><canvas id="mask"></canvas><canvas id="flow" hidden></canvas>
-<dialog><form method="dialog"><div id="agents"></div><button>Apply</button></form></dialog>
-<script src="node_modules/@xterm/xterm/lib/xterm.js"></script>
-<script src="node_modules/@xterm/addon-fit/lib/addon-fit.js"></script>
-<script src="stream.js"></script><script src="view.js"></script>
+<div id="app">
+  <div id="log"></div>
+  <div id="menu" hidden></div>
+  <div id="composer"><span>&gt;&nbsp;</span><div id="entry"><textarea id="input" rows="1" spellcheck="false"></textarea><div id="mirror" aria-hidden="true"></div></div></div>
+  <div id="status"></div>
+</div>
+<canvas id="flow" hidden></canvas>
+<dialog id="dialog"></dialog>
+<script src="markdown.js"></script>
+<script src="session.js"></script>
+<script src="stream.js"></script>
+<script src="view.js"></script>

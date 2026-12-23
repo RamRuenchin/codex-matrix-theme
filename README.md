@@ -1,111 +1,86 @@
-# Codex Matrix Theme
+# Agent Matrix
 
-English · [简体中文](README.zh-CN.md)
+[简体中文](README.zh-CN.md)
 
-Watch OpenAI Codex CLI work in a live Matrix theme. Green characters flow from the bottom right as Codex works, with separate streams for parallel subagents and optional retro sound effects. When the task finishes, the digital rain clears to reveal the answer.
+One unified Matrix-style desktop interface for **Codex CLI**, **Claude Code**, **Antigravity CLI (`agy`)**, and **OpenCode**.
 
-The theme runs in a separate Electron launcher for **Linux, Windows and macOS**. It uses your existing Codex account and settings.
+Green VGA pixel text on pure black. Agent Matrix draws everything itself — transcript, composer, status bar, menus, pickers, and approval dialogs — so every coding harness looks and behaves the same. While an agent works, its reply and up to three parallel subagent lanes scroll as Matrix digital rain, then scattered cells clear to reveal the horizontal answer in place.
 
-> [!WARNING]
-> **Untested on macOS.** The installer and app have not been tested on a Mac. Installation, keyboard shortcuts, audio and fullscreen behavior may differ on Intel and Apple silicon.
+> **Upgrading from Codex Matrix (`v1.0.0`)?**
+> `v2.0.0` replaces the terminal-wrapped Codex-only launcher with a standalone app built on the [Agent Client Protocol (ACP)](https://agentclientprotocol.com/). Your installed CLIs, logins, plans, and settings stay untouched. The original `v1.0.0` terminal launcher remains archived at tag `v1.0.0`.
 
-[Download ZIP](https://github.com/RamRuenchin/codex-matrix-theme/archive/refs/heads/main.zip) · [Linux](#linux) · [Windows](#windows) · [macOS](#macos) · [Shortcuts](#shortcuts)
+![Agent Matrix demo](demo/codex-matrix.png)
 
-[![Green characters streaming across the Codex Matrix terminal](demo/codex-matrix.png)](https://github.com/RamRuenchin/codex-matrix-theme/blob/main/demo/codex-matrix.mp4)
+## Supported harnesses
 
-[Watch the 53-second demo](https://github.com/RamRuenchin/codex-matrix-theme/blob/main/demo/codex-matrix.mp4) · [Download the MP4 (8 MB)](https://raw.githubusercontent.com/RamRuenchin/codex-matrix-theme/main/demo/codex-matrix.mp4)
+| Harness | Command | How Agent Matrix connects |
+|---|---|---|
+| **Codex CLI** | `matrix-codex` / `matrix codex` | `@agentclientprotocol/codex-acp` → your installed `codex` |
+| **Claude Code** | `matrix-claude` / `matrix claude` | `@agentclientprotocol/claude-agent-acp` → your installed `claude` |
+| **Antigravity CLI** | `matrix-agy` / `matrix agy` | Built-in `agy acp` (+ subagent transcript follower) |
+| **OpenCode** | `matrix-opencode` / `matrix opencode` | Built-in `opencode acp` |
 
-## Use another coding assistant or operating system
+Any other CLI with an ACP server can be added in one line in [`desktop/agents.js`](desktop/agents.js).
 
-**[Copy the detailed vibe coding prompt](VIBE-CODING-PROMPT.md#copy-this-prompt)** to build a version for your own setup. Give it to a coding agent and name the assistant you want to wrap. It covers desktop apps, terminal-only systems, WSL, SSH, IDEs and local models. Available effects depend on the events your assistant exposes.
+## Install
 
-If your agent can read this repository, paste this short version to get started.
+Requires **Node.js 22.12+** with `npm`, plus whichever CLIs you want to use (signed in once in a normal terminal).
 
-```text
-Read https://github.com/RamRuenchin/codex-matrix-theme/blob/main/VIBE-CODING-PROMPT.md
-and follow its build prompt for my coding assistant on this computer.
-Detect my system, ask which assistant to wrap if unclear, then build and
-test a separate launcher. Keep my existing setup intact.
-```
-
-## Before installing
-
-1. Install [Node.js](https://nodejs.org/) 22.12 or newer with npm and [Codex CLI](https://developers.openai.com/codex/cli/). Sign in to Codex. Check that `node -v`, `npm -v` and `codex --version` work in a fresh terminal.
-2. Extract the entire ZIP to a permanent folder. Open a terminal in that folder. Keep `MatrixVGA.ttf` one level above `desktop`.
-3. Follow the steps below as a normal user. The installers download dependencies from npm and GitHub. Reinstalling replaces `desktop/node_modules`. Close Matrix before reinstalling.
-
-Tested on Linux with Codex CLI 0.179.0. Windows and macOS are preview targets. Native testing on those systems is still pending. The app depends on the experimental Codex app-server interface.
-
-### Linux
-
-Use a graphical Linux desktop with Python 3, Make and a C++ compiler for the terminal module. On Ubuntu or Debian, install the build tools if needed.
+| OS | Install | Launch (from your project folder) | Status |
+|---|---|---|---|
+| **Linux** | `bash install.sh` | `matrix-codex`, `matrix-claude`, `matrix-agy`, `matrix-opencode` (or `matrix <harness>`) | Tested |
+| **macOS** | `bash install.sh` | `matrix-codex`, `matrix-claude`, `matrix-agy`, `matrix-opencode` (or `matrix <harness>`) | Untested preview |
+| **Windows** | `install-windows.cmd` | `matrix.cmd <codex\|claude\|agy\|opencode>` | Untested preview |
 
 ```sh
-sudo apt install build-essential python3
-```
-
-Install and run from the extracted folder.
-
-```sh
+git clone https://github.com/RamRuenchin/agent-matrix.git
+cd agent-matrix
 bash install.sh
-bash codex-matrix
 ```
 
-On systems that restrict user namespaces, the installer can use the existing root-owned Google Chrome sandbox helper at `/opt/google/chrome/chrome-sandbox`. It leaves system permissions unchanged. If Electron reports a sandbox error, check your distribution's Electron sandbox support.
+The installer downloads pinned dependencies and the Electron runtime into `desktop/` (skipping optional bundled CLI binaries so it reuses your installed CLIs, ~380 MB total), runs `node desktop/test.js`, and creates launchers in `~/.local/bin` without overwriting existing ones. On Linux desktops that restrict unprivileged user namespaces, `desktop/setup.js` links an existing root-owned `/opt/google/chrome/chrome-sandbox` helper instead of disabling Electron's sandbox.
 
-### Windows
+## Using it
 
-Use PowerShell on Windows 11 with x64 or ARM64 Node.js. Use a native `codex.exe` on PATH or the standard global npm installation of `@openai/codex`.
+- **Composer:** `Enter` sends, `Shift+Enter` adds a newline, `Up`/`Down` recall earlier prompts, `Esc` cancels the active turn.
+- **Slash commands (`/` or `$`):** shows the tool's own commands and skills alongside Agent Matrix's built-in commands:
+  - `/model`, `/effort`, `/mode`, `/fast`, `/options` — change session settings
+  - `/sessions` / `/resume` — resume an earlier conversation in the current folder
+  - `/new` / `/clear` / `/reset` — start a fresh conversation
+  - `/exit` / `/quit` — close the window
+- **Status bar:** shows harness, model, effort, permission mode, context window usage, plan limits (when reported), and cost. Click model, effort, or mode to switch them.
+- **Transcript:** thinking is shown in full; tool calls start expanded showing the command/script, file diff, and output (click to collapse/expand); click a subagent (`»`) to expand its inner messages and tool calls.
+- **Approvals:** permission prompts open a modal dialog showing the command or diff and the tool's own choices (`Esc` refuses).
 
-```powershell
-.\\desktop\\install-windows.cmd
-.\\desktop\\codex-matrix.cmd
-```
-
-To work in another project, open PowerShell there and run `& "C:\\path to extracted folder\\desktop\\codex-matrix.cmd"` with your own path.
-
-### macOS
-
-**Untested on macOS.** These steps are provided for preview testing. Use Terminal on Apple silicon or Intel with a matching Node.js architecture.
-
-```sh
-bash desktop/install-macos.sh
-bash codex-matrix
-```
-
-### Launch from a project on Linux or macOS
-
-The installer adds `~/.local/bin/codex-matrix` if that name is free. From your project directory, run `codex-matrix` if that directory is on PATH, or `~/.local/bin/codex-matrix` otherwise.
-
-**Upgrading from the old Linux launcher?** Existing commands are preserved. Run `bash "/absolute/path/to/extracted/folder/codex-matrix"` to try the new copy. To switch permanently, back up your previous command and move it out of the way before rerunning the installer. The shared app needs neither GTK nor the old Python launcher. The standalone `Matrix.tmTheme` is optional and the installer leaves your regular Codex theme alone.
-
-## Shortcuts
+## Controls
 
 | Key | Action |
-| --- | --- |
-| F11 | Toggle fullscreen. Try Fn+F11 on macOS. |
-| Ctrl+Shift+H | Hide or restore status information. An empty prompt gives the stream the whole window. Typing brings the prompt back. |
-| Ctrl+Shift+M | Switch between vertical and horizontal flow. |
-| Ctrl+Shift+B | Toggle uniform green and random shades. The newest five letters stay bright. |
-| Ctrl+Shift+A | Choose automatic selection or up to three direct subagents. |
-| Ctrl+Shift+S | Toggle typing and activity sounds. |
-| Ctrl+Shift+R | Switch between the visual effects and the underlying terminal. |
-| Ctrl+Shift+C / V | Copy selection or paste. |
+|---|---|
+| `PgUp` / `PgDn` | Scroll transcript up or down by one screen |
+| `F1` | Hide or restore the status bar and expand streams to full height |
+| `F2` | Toggle fullscreen |
+| `F3` | Toggle uniform green vs. random Matrix shades (5 newest letters stay bright) |
+| `F4` | Toggle retro square-wave sound effects |
+| `F5` | Choose Automatic or up to three subagent lanes |
+| `F6` | Switch between vertical and horizontal scrolling |
+| `F7` | Toggle Matrix streams on/off |
+| `F8` | Exit Matrix and continue the current session in the original CLI |
 
-Type `$` for skills and `/` for commands. The active row is underlined in bright mint. A small green cursor pulses during pauses. The terminal and stream use 32 px text, rising to 48 px in windows at least 1450 × 600.
+Typing, clicking, or scrolling back in the transcript skips the reveal immediately.
 
-The reveal starts as soon as the main turn completes. It takes about 0.4 seconds for 25 characters and up to 2 seconds for long answers. Type or scroll to skip it. The complete answer remains in terminal history.
+## Architecture
 
-## Subagents
+- [`desktop/main.js`](desktop/main.js) — spawns the selected harness over stdio JSON-RPC ([`rpc.js`](desktop/rpc.js), [`agents.js`](desktop/agents.js)) and bridges only scoped session calls in the launch folder.
+- [`desktop/session.js`](desktop/session.js) — normalizes ACP updates (messages, thinking, tool calls, diffs, subagent child sessions, usage, quota, commands) into one model.
+- [`desktop/view.js`](desktop/view.js) & [`desktop/stream.js`](desktop/stream.js) — renders the transcript, pickers, approvals, and Matrix rain/reveal canvas.
+- [`desktop/agy-subagents.js`](desktop/agy-subagents.js) — follows Antigravity's subagent transcripts and emits them as standard ACP child sessions.
 
-Ask Codex to spawn subagents to see independent streams. The main agent keeps at least one third of the width. Activity depends on the events your version of Codex emits.
+Run `node desktop/test.js` to execute the offline test suite (which replays scrubbed ACP logs from Codex, Claude Code, and Antigravity).
 
-Matrix requests native Codex subagents by default. On supported threads it disables the CLI Subagents plugin for ordinary turns. To opt in for one request, start it with **Use CLI Subagents** or select the CLI Subagents skill. This requires the plugin to be installed. The next ordinary request returns to native delegation. The launcher uses text matching for this choice, so use explicit wording. External plugin jobs may only show tool activity in the main stream.
+## Remove
 
-## Local operation and removal
+Close the window and delete the cloned folder plus `~/.local/bin/matrix*`. Your CLIs and their settings remain untouched.
 
-Matrix runs the Codex terminal in your current working directory and relays its app-server connection through a local loopback WebSocket with a random per-launch token. It adds delegation guidance to Matrix threads. Your prompts, tool activity and answers pass through this local process. Codex uses your existing account and permissions. Hidden status text does not change permissions. Review approvals and avoid recording sensitive material.
+## Credits and licenses
 
-To uninstall, close Matrix, remove the extracted directory and remove the launcher in `~/.local/bin` only if it points to that directory. Your regular Codex installation and configuration remain in place.
-
-Independent project. No affiliation with OpenAI or the filmmakers. See [copying terms](COPYING.md) and the [VGA font license](FONT-LICENSE.txt).
+Independent project with no affiliation with OpenAI, Anthropic, Google, OpenCode, or the filmmakers. The bundled VGA font is covered by [FONT-LICENSE.txt](FONT-LICENSE.txt); see [COPYING.md](COPYING.md).

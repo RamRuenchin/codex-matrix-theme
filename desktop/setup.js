@@ -1,10 +1,6 @@
 const fs=require('node:fs')
 const path=require('node:path')
-const {resolveCodex}=require('./bridge')
-if(process.platform==='darwin'){
-  fs.chmodSync(path.join(__dirname,'node_modules','node-pty','prebuilds','darwin-'+process.arch,'spawn-helper'),0o755)
-}
-require('node-pty')
+// Downloads the Electron runtime on first use.
 const electron=require('electron')
 // Some Ubuntu desktops restrict unprivileged user namespaces. Reuse an
 // existing system Chrome sandbox when available, without changing permissions.
@@ -19,5 +15,8 @@ if(process.platform==='linux'){
     }
   }
 }
-resolveCodex()
-console.log('Codex Matrix is ready. Keep this directory in place.')
+// Each tool needs only its own CLI.
+const {find}=require('./agents')
+const ready=[['agy','agy'],['claude','claude'],['codex','codex'],['opencode','opencode']].filter(([,cli])=>find(cli,cli==='claude'||cli==='codex')).map(([name])=>name)
+if(!ready.length)throw Error('Install Antigravity CLI (agy), Claude Code, Codex CLI or OpenCode first.')
+console.log('Matrix is ready for: '+ready.join(', ')+'. Keep this folder in place.')
